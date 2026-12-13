@@ -14,6 +14,7 @@ import 'contrib/sarif.just'
 mod gha 'contrib/gha.just'
 
 query_packs := "zeroize/src subtle/src"
+test_dirs := replace(replace(`git ls-files -- '*/test/*/qlpack.yml'`, "/qlpack.yml", ""), "\n", " ")
 ql_files := replace(`git ls-files -- '*.ql' '*.qll'`, "\n", " ")
 ql_db := cache / "lint-db"
 ql_sarif := cache / "lint.sarif"
@@ -39,6 +40,20 @@ init: (_pack-install "common/src") (_pack-install "zeroize/src") \
 
 _pack-install dir:
     codeql pack install {{ dir }}
+
+# Run the query tests
+test: init _test-install
+    codeql test run --threads=0 {{ test_dirs }}
+
+# Each test is a pack of its own, resolving its dependencies through a lock
+[unix]
+_test-install:
+    for d in {{ test_dirs }}; do codeql pack install "$d"; done
+
+[windows]
+_test-install:
+    foreach ($d in '{{ test_dirs }}' -split ' ') { codeql pack install $d; \
+        if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 
 # Run CodeQL's own queries for QL over the packs, writing SARIF
 lint: _ql-extractor _cache && (_sarif-report ql_sarif ".")
