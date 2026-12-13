@@ -1,0 +1,2 @@
+| flat.rs:22:18:22:40 | zeroize_flat_type(...) | zeroize_flat_type outside a plain-data struct's Drop may leave an invalid value |
+| flat.rs:28:14:28:37 | zeroize_flat_type(...) | zeroize_flat_type outside a plain-data struct's Drop may leave an invalid value |
