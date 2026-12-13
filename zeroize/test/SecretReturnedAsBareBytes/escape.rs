@@ -1,0 +1,43 @@
+use zeroize::Zeroizing;
+
+// A secret by a model row, which the flow cases read from.
+pub struct Key(pub [u8; 32]);
+
+// Returns the key as bare bytes nobody erases.
+pub fn to_bytes(key: &Key) -> [u8; 32] {
+    key.0 // $ Alert
+}
+
+// Same shape as `to_bytes`, ignored until fixed by a row.
+pub fn ignored(key: &Key) -> [u8; 32] {
+    key.0
+}
+
+// An `Option` carries its payload out as bare as a plain return.
+pub fn maybe_bytes(key: &Key) -> Option<[u8; 32]> {
+    Some(key.0) // $ Alert
+}
+
+// Returns the key in `Zeroizing`.
+pub fn to_wrapped(key: &Key) -> Zeroizing<[u8; 32]> {
+    Zeroizing::new(key.0)
+}
+
+// Not reachable from outside the crate, so its caller answers for the copy.
+fn private_bytes(key: &Key) -> [u8; 32] {
+    key.0
+}
+
+pub fn use_private(key: &Key) -> u8 {
+    private_bytes(key)[0]
+}
+
+// A parameter named `tweak` is declared secret, so returning it bare leaks it.
+pub fn tweaked(tweak: &[u8; 32]) -> [u8; 32] {
+    *tweak // $ Alert
+}
+
+// Returns bare bytes that hold no secret.
+pub fn filled(seed: u8) -> [u8; 32] {
+    [seed; 32]
+}

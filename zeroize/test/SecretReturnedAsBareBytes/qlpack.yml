@@ -1,0 +1,8 @@
+name: testing/zeroize-secret-returned-as-bare-bytes
+extractor: rust
+tests: .
+dataExtensions:
+  - "*.model.yml"
+dependencies:
+  dashpay/codeql-rust-zeroize: "*"
+  dashpay/codeql-rust-common: "*"
