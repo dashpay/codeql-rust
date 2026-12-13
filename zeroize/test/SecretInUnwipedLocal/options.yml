@@ -1,0 +1,5 @@
+qltest_cargo_check: true
+qltest_dependencies:
+  - zeroize = { version = "1.8", features = ["derive"] }
+  - arrayvec = { version = "0.7" }
+  - hybrid-array = { version = "0.4", features = ["zeroize"] }
