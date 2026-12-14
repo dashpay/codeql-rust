@@ -1,0 +1,29 @@
+{
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.rulers": [80, 120],
+  },
+  "[ql]": {
+    "editor.rulers": [80, 100],
+  },
+  "editor.formatOnSave": true,
+  "editor.minimap.enabled": true,
+  "files.exclude": {
+    "**/.git": true,
+    "**/target": true,
+  },
+  "files.readonlyInclude": {
+    "**/.cargo/registry/src/**/*.rs": true,
+    "**/.cargo/git/checkouts/**/*.rs": true,
+    "**/lib/rustlib/src/rust/library/**/*.rs": true,
+  },
+  "search.exclude": {
+    "**/Cargo.lock": true,
+    "**/target": true,
+  },
+  "rust-analyzer.cargo.extraArgs": ["--locked"],
+  "rust-analyzer.cargo.features": "all",
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.checkOnSave": true,
+  "rust-analyzer.runnables.command": "cargo",
+}

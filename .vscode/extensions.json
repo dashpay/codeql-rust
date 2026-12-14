@@ -1,0 +1,7 @@
+{
+  "recommendations": [
+    "editorconfig.editorconfig",
+    "GitHub.vscode-codeql",
+    "rust-lang.rust-analyzer",
+  ]
+}

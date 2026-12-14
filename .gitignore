@@ -110,3 +110,31 @@ $RECYCLE.BIN/
 
 # Built Visual Studio Code Extensions
 *.vsix
+
+# CodeQL metadata
+.cache/
+.codeql/
+
+# qltest projects and artifacts
+*.actual
+**/*.testproj/*
+**/testing/**
+*/ql/test*/**/*.testproj
+*/ql/test/**/go.sum
+*/test-output.txt
+test-*.ql
+test.ql
+
+# Scan output reports
+*.sarif
+
+# CodeQL related
+*.class
+*/*.class
+
+# Cloned CodeQL (repository)
+/codeql
+/codeql_home
+
+# Temporary files
+ql/hotspots/output/**
