@@ -100,25 +100,6 @@ predicate hasDerivedImpl(TypeItem t, string traitName) {
   )
 }
 
-/** Materialises manual impl metadata for join efficiency. */
-pragma[nomagic]
-private predicate manualImplInfo(Impl i, File f, string selfName, string traitName, AstNode scope) {
-  f = fileOf(i) and
-  selfName = implSelfName(i) and
-  traitName = implTraitName(i) and
-  not isMacroGenerated(i) and
-  scope = i.(AstNode).getParentNode()
-}
-
-/** Materialises macro impl metadata for join efficiency. */
-pragma[nomagic]
-private predicate macroImplInfo(MacroItems m, Impl i, File f, string selfName, string traitName) {
-  i = m.getItem(_) and
-  f = fileOf(i) and
-  selfName = implSelfName(i) and
-  traitName = implTraitName(i)
-}
-
 /**
  * Holds if `t` implements `traitName`.
  *
@@ -205,28 +186,6 @@ predicate implementsTraitInCrate(TypeItem t, string traitName, string crate) {
   hasDerivedImplInCrate(t, traitName, crate) or
   hasManualImplInCrate(t, traitName, crate) or
   hasMacroImplInCrate(t, traitName, crate)
-}
-
-/**
- * Binds a hand-written `impl Trait for t` that is not from a
- * cfg_attr-gated derive (which escapes MacroItems wrapping but
- * always falls inside the type definition span).
- */
-pragma[nomagic]
-predicate manualTraitImpl(TypeItem t, string trait, Impl i, int line) {
-  manualImplInfo(i, fileOf(t), nameOf(t), trait, t.(AstNode).getParentNode()) and
-  line = startLine(i) and
-  not lineWithin(line, t)
-}
-
-/** Binds a macro-generated (non-derive) `impl Trait for t`. */
-pragma[nomagic]
-predicate macroTraitImpl(TypeItem t, string trait, Impl i, int line) {
-  exists(MacroItems m |
-    macroImplInfo(m, i, fileOf(t), nameOf(t), trait) and
-    not m = t.getADeriveMacroExpansion() and
-    line = startLine(i)
-  )
 }
 
 /** Binds an inherent impl (no trait) for `t`. */
