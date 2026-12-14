@@ -1,0 +1,72 @@
+# Code-specific enforcement policy
+extensions:
+  # Policies enabled for each crate in the workspace
+  #
+  # Available policies:
+  #   `enforced`    subject to the codec and declaration ordering rules
+  #   `getter`      structs keep fields private behind getters
+  #   `no-derive`   no derivations expected
+  #   `no-serde`    carries no `serde` feature
+  #   `opaque`      single-field wrappers hide their contents
+  #   `private`     holds no public API
+  #   `unencodable` able to derive `Unencodable`, codec coverage expected
+  - addsTo:
+      pack: base-sdk/codeql-rust
+      extensible: cratePolicyEnable
+    data:
+      # | name               | policies                 |
+      # | ------------------ | ------------------------ |
+      - ["bells",              "enforced, no-serde"]
+      - ["dash-dev",           "private, no-derive"]
+      - ["dash-ffi-meta",      "no-serde"]
+      - ["dash-num",           "enforced"]
+      - ["dash-p2p-core",      "enforced, getter, unencodable"]
+      - ["dash-params",        "enforced, no-serde, unencodable"]
+      - ["dash-pkc",           "enforced, unencodable, opaque"]
+      - ["dash-pkc-ffi",       "no-serde"]
+      - ["dash-pow",           "no-serde"]
+      - ["dash-pow-ffi",       "no-serde"]
+      - ["dash-pow-fuzz",      "no-serde"]
+      - ["dash-primitives",    "enforced, getter, unencodable"]
+      - ["dash-script",        "enforced, unencodable"]
+      - ["dash-types-marker",  ""]
+      - ["dash-types",         "enforced"]
+
+  # Re-exports of a foreign crate each crate is allowed to make
+  - addsTo:
+      pack: base-sdk/codeql-rust
+      extensible: allowedReexport
+    data:
+      # | name             | export mod | foreign crate      | foreign type          |
+      # | ---------------- | ---------- | ------------------ | --------------------- |
+      # Crate-level re-exports a macro expands into, kept out of the public API
+      - ["",                 "__private", "",                  ""]
+      # Emits types relying on traits defined by a dependency, part of public API
+      - ["dash-num",         "__deps",    "dash_types",        ""]
+      # Emits types relying on types or traits defined by a dependency, part of public API
+      - ["dash-pkc",         "__deps",    "bells",             ""]
+      - ["dash-pkc",         "__deps",    "blst",              ""]
+      - ["dash-pkc",         "__deps",    "dash_num",          ""]
+      - ["dash-pkc",         "__deps",    "dash_types",        ""]
+      - ["dash-pkc",         "__deps",    "ed25519_dalek",     ""]
+      - ["dash-pkc",         "__deps",    "ff",                ""]
+      - ["dash-pkc",         "__deps",    "group",             ""]
+      - ["dash-pkc",         "__deps",    "hybrid_array",      ""]
+      - ["dash-pkc",         "__deps",    "ml_dsa",            ""]
+      - ["dash-pkc",         "__deps",    "ml_kem",            ""]
+      - ["dash-pkc",         "__deps",    "rand_core",         ""]
+      - ["dash-pkc",         "__deps",    "secp256k1",         ""]
+      - ["dash-pkc",         "__deps",    "slh_dsa",           ""]
+      - ["dash-pkc",         "__deps",    "subtle",            ""]
+      - ["dash-pkc",         "__deps",    "zeroize",           ""]
+      # Emits types relying on traits defined by a dependency, part of public API
+      - ["dash-pow",         "__deps",    "digest",            ""]
+      # `dash-pkc` names its hashes after the curve, the alias is the public API
+      - ["dash-primitives",  "",          "dash_pkc",          "__EddsaPkHash"]
+      # Workaround for the orphan rule, not part of public API
+      - ["dash-script",      "",          "dash_pkc",          "__EcdsaPkHash"]
+      - ["dash-script",      "",          "dash_types",        "__ScriptHash"]
+      # Sub-crate isolation demands re-exports, part of public API
+      - ["dash-types",       "",          "dash_types_marker", ""]
+      # Emits types relying on types or traits defined by a dependency, part of public API
+      - ["dash-types",       "__deps",    "zeroize",           ""]
