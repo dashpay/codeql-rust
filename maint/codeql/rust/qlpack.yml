@@ -1,4 +1,4 @@
-name: base-sdk/codeql-rust
+name: dashpay/codeql-rust
 version: 0.0.0
 dataExtensions:
   - "**/*.model.yml"

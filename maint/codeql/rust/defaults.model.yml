@@ -4,31 +4,31 @@
 extensions:
   # Types that hold secret material, as `crate::module::Type`.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: secretTypes
     data: []
 
   # Dependency types that are `Copy`, leaving the original behind on move.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: allowCopyableTypes
     data: []
 
   # Non-`zeroize` methods that erase a value.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: allowEraseMethods
     data: []
 
   # Dependency types that erase themselves on drop.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: erasingTypes
     data: []
 
   # Known violations
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: ignoreLeak
     data: []
       # | crate     | module/struct   | method        |
@@ -36,7 +36,7 @@ extensions:
 
   # Variables audited by hand to stage a secret safely.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: ignoreSinks
     data: []
       # | crate     | module/struct   | method             | local variable |
@@ -44,18 +44,18 @@ extensions:
 
   # Types not considered secret-holding or likely to carry public data.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: ignoreTypes
     data: []
 
   # Variables and parameters that carry a secret.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: secretVariables
     data: []
 
   # Source lines that hold look-out keywords, as `contrib/gen_srclines.py` writes them.
   - addsTo:
-      pack: base-sdk/codeql-rust
+      pack: dashpay/codeql-rust
       extensible: sourceLineContent
     data: []

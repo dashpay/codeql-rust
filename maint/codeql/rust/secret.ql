@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
- * @id base-sdk/secret-rules
+ * @id dashpay/codeql-rust
  * @name Secret material handling rules
  * @description Secret types must erase themselves, redact, compare in constant
  *              time and stay off growable buffers.

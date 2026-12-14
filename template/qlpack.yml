@@ -7,6 +7,6 @@ name: local/codeql-rust-policy
 version: 0.0.0
 library: true
 extensionTargets:
-  base-sdk/codeql-rust: "*"
+  dashpay/codeql-rust: "*"
 dataExtensions:
   - "*.model.yml"
