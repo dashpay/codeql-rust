@@ -167,6 +167,20 @@ predicate skipsWipe(IdentPat p, TryExpr t) {
 /** The secret handling rules over types under the policy `P`. */
 module Secret<SecretPolicySig P> {
   /**
+   * Holds if `t` holds secret material.
+   *
+   * That is a declared target, or a covered type with a field that holds one,
+   * at any depth. A type holding a secret answers for it as the secret itself
+   * does.
+   */
+  predicate heldSecret(TypeItem t) {
+    P::declaredSecret(t)
+    or
+    P::enforcedFile(fileOf(t)) and
+    heldSecret(mentionedItem(fieldTypeRepr(t)))
+  }
+
+  /**
    * Holds if `t` is a secret-bearing type.
    *
    * This keeps macro-generated items, which `isSourceType` drops. A macro can
@@ -174,7 +188,7 @@ module Secret<SecretPolicySig P> {
    * unchecked.
    */
   predicate secretType(TypeItem t) {
-    (P::declaredSecret(t) or declaresErase(t)) and
+    (heldSecret(t) or declaresErase(t)) and
     fileOf(t).fromSource() and
     not isTestCode(t)
   }
@@ -189,11 +203,18 @@ module Secret<SecretPolicySig P> {
    * Holds if a field written as `tr` may hold secret material.
    */
   predicate fieldMayHoldSecret(TypeRepr tr) {
-    P::declaredSecret(namedTypeItem(tr))
+    heldSecret(namedTypeItem(tr))
     or
     growableType(tr)
     or
-    tr instanceof ArrayTypeRepr
+    // Raw storage, an array of scalars at any depth. An array of a named type
+    // is judged by its element, as a carrier.
+    rawArray(tr)
+  }
+
+  /** Holds if `tr` is an array of scalars, at any depth. */
+  private predicate rawArray(ArrayTypeRepr tr) {
+    scalarRepr(tr.getElementTypeRepr()) or rawArray(tr.getElementTypeRepr())
   }
 
   /**
@@ -204,13 +225,19 @@ module Secret<SecretPolicySig P> {
    * with nothing to descend into has nowhere to delegate, so it stays reported.
    */
   predicate fieldNotWiped(TypeRepr tr) {
-    fieldMayHoldSecret(tr) and
     not typeHead(tr) = "Zeroizing" and
     not wipesDirectly(namedTypeItem(tr)) and
     (
-      not exists(fieldTypeRepr(namedTypeItem(tr)))
+      fieldMayHoldSecret(tr) and
+      (
+        not exists(fieldTypeRepr(namedTypeItem(tr)))
+        or
+        fieldNotWiped(fieldTypeRepr(namedTypeItem(tr)))
+      )
       or
-      fieldNotWiped(fieldTypeRepr(namedTypeItem(tr)))
+      // A carrier that does not erase, such as `Option` or a tuple, leaves
+      // what it carries to erase itself.
+      fieldNotWiped(carriedRepr(tr))
     )
   }
 
@@ -237,7 +264,7 @@ module Secret<SecretPolicySig P> {
     or
     fieldsWipe(t)
     or
-    declaresErase(t) and not P::declaredSecret(t)
+    declaresErase(t) and not heldSecret(t)
   }
 
   /**

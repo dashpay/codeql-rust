@@ -72,6 +72,52 @@ TypeRepr firstTypeArg(TypeRepr tr) {
         .getTypeRepr()
 }
 
+/**
+ * Gets a type `tr` carries by value, as a type argument, a tuple field or an
+ * array element. `PhantomData` carries no value, and a reference owns nothing.
+ */
+TypeRepr carriedRepr(TypeRepr tr) {
+  result = tr.(ArrayTypeRepr).getElementTypeRepr()
+  or
+  result = tr.(TupleTypeRepr).getAField()
+  or
+  not typeHead(tr) = "PhantomData" and
+  result =
+    tr.(PathTypeRepr)
+        .getPath()
+        .getSegment()
+        .getGenericArgList()
+        .getAGenericArg()
+        .(TypeArg)
+        .getTypeRepr()
+}
+
+/**
+ * Gets a type item `tr` mentions, at its head, inside a reference or an
+ * array, or as a type argument.
+ *
+ * `PhantomData` holds no value of its argument, so it is not looked into.
+ */
+TypeItem mentionedItem(TypeRepr tr) {
+  result = namedTypeItem(tr)
+  or
+  result = mentionedItem(tr.(ArrayTypeRepr).getElementTypeRepr())
+  or
+  result = mentionedItem(tr.(RefTypeRepr).getTypeRepr())
+  or
+  result = mentionedItem(tr.(TupleTypeRepr).getAField())
+  or
+  not typeHead(tr) = "PhantomData" and
+  result =
+    mentionedItem(tr.(PathTypeRepr)
+          .getPath()
+          .getSegment()
+          .getGenericArgList()
+          .getAGenericArg()
+          .(TypeArg)
+          .getTypeRepr())
+}
+
 /** Gets the type item `tr` names, resolved through the type layer. */
 TypeItem namedTypeItem(TypeRepr tr) {
   result = tr.(TypeMention).getType().(T::DataType).getTypeItem()
