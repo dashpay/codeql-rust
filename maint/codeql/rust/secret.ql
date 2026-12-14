@@ -29,7 +29,7 @@ import rust
 module Policy implements SecretPolicySig {
   predicate secretByName(TypeItem t) { isSecretType(t) }
 
-  predicate enforcedFile(File f) { isEnforcedCrate(f) }
+  predicate enforcedFile(File f) { isWorkspaceFile(f) }
 
   string unitOf(File f) { result = crateOf(f) }
 }

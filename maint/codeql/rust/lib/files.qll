@@ -30,11 +30,9 @@ predicate lineWithin(int line, Locatable outer) {
 pragma[inline]
 File fileOf(Locatable n) { result = n.getLocation().getFile() }
 
-/** Materialises the repo-root-relative path for source files. */
+/** Materialises the path of `f` relative to the source root. */
 pragma[nomagic]
-predicate fileRelPath(File f, string relPath) {
-  relPath = f.getAbsolutePath().regexpCapture(".*/((?:meta|pkgs)/.*)", 1)
-}
+predicate fileRelPath(File f, string relPath) { relPath = f.getRelativePath() }
 
 /** Holds if `f` belongs to a crate in this workspace. */
 predicate isWorkspaceFile(File f) { fileRelPath(f, _) }
