@@ -1,0 +1,2 @@
+- import: codeql-suites/ql-code-scanning.qls
+  from: codeql/ql

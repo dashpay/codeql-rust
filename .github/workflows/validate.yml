@@ -16,15 +16,22 @@ jobs:
         include:
           - os: ubuntu-24.04-arm
             bundle: linux-arm64
+            lint: true
           - os: windows-latest
             bundle: win64
+            lint: false
 
     runs-on: ${{ matrix.os }}
+
+    permissions:
+      contents: read
+      security-events: write
 
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
+          submodules: ${{ matrix.lint }}
 
       - name: Read pinned CodeQL version
         id: pin
@@ -55,3 +62,25 @@ jobs:
         run: just compile
         env:
           CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+
+      - name: Run QL SAST validation
+        id: lint
+        if: ${{ matrix.lint }}
+        run: just lint
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+
+      - name: Plan QL SAST validation
+        if: ${{ !matrix.lint }}
+        run: just --dry-run lint
+
+      # Upload clean reports too: each replaces the last in its category, which
+      # closes the alerts it no longer has.
+      - name: Upload SARIF report
+        if: >-
+          ${{ !cancelled() && steps.lint.outcome != 'skipped' &&
+          hashFiles('.cache/lint.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: .cache/lint.sarif
+          category: ql-for-ql

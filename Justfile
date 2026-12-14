@@ -7,10 +7,16 @@ codeql_dir := if env("CODEQL_BIN", "") == "" { "" } else { parent_directory(env(
 path_sep := if os_family() == "windows" { ";" } else { ":" }
 export PATH := if codeql_dir == "" { env("PATH") } else { codeql_dir + path_sep + env("PATH") }
 
+import 'contrib/cache.just'
+import 'contrib/codeql.just'
+import 'contrib/sarif.just'
+
 mod gha 'contrib/gha.just'
 
 pack := "maint/codeql/rust"
 ql_files := replace(`git ls-files -- '*.ql' '*.qll'`, "\n", " ")
+ql_db := cache / "lint-db"
+ql_sarif := cache / "lint.sarif"
 
 default:
     @just --list
@@ -30,3 +36,10 @@ fmt-check:
 # Fetch the packs queries depend on
 init:
     codeql pack install {{ pack }}
+
+# Run CodeQL's own queries for QL over the pack, writing SARIF
+lint: _ql-extractor _cache && (_sarif-report ql_sarif pack)
+    codeql database create {{ ql_db }} --overwrite --language=ql \
+        --search-path={{ ql_extractor }} --source-root={{ pack }}
+    codeql database analyze {{ ql_db }} {{ ql_suite }} --threads=0 \
+        --additional-packs={{ ql_src }} --format=sarif-latest --output={{ ql_sarif }}

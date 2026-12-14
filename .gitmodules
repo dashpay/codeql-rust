@@ -1,0 +1,4 @@
+[submodule "third_party/codeql"]
+	path = third_party/codeql
+	url = https://github.com/github/codeql.git
+	shallow = true
