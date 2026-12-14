@@ -27,7 +27,7 @@ import rust
 
 /** The secret handling policy of this workspace. */
 module Policy implements SecretPolicySig {
-  predicate secretByName(TypeItem t) { isSecretType(t) }
+  predicate declaredSecret(TypeItem t) { isSecretType(t) }
 
   predicate enforcedFile(File f) { isWorkspaceFile(f) }
 

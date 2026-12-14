@@ -26,7 +26,7 @@ import codeql.rust.dataflow.TaintTracking
  *
  * The function is owned by `owner` in `unit`. The local was audited by hand to
  * stage its secret safely, and naming it keeps the rest of the function under
- * the rules. Rows live in `secret.model.yml`.
+ * the rules. Rows live in `defaults.model.yml`.
  */
 extensible private predicate ignoreSinks(string unit, string owner, string function, string local);
 
@@ -35,7 +35,7 @@ extensible private predicate ignoreSinks(string unit, string owner, string funct
  *
  * A workspace type is no flow source, as it carries public ids and tweaks as
  * often as secrets. A dependency type stops the flow, as it carries only
- * public material. Rows live in `secret.model.yml`.
+ * public material. Rows live in `defaults.model.yml`.
  */
 extensible private predicate ignoreTypes(string path);
 
@@ -48,7 +48,7 @@ private class IgnoredType extends ModelPath {
  * Holds if a variable named `name` carries a secret, whatever its type.
  *
  * The flow starts from every read of it, parameters included. Rows live in
- * `secret.model.yml`.
+ * `defaults.model.yml`.
  */
 extensible private predicate secretVariables(string name);
 
@@ -116,7 +116,7 @@ module SecretFlow<SecretPolicySig P> {
       fe = e and
       t = fieldOwner(fe, fr) and
       S::secretType(t) and
-      P::secretByName(t) and
+      P::declaredSecret(t) and
       not t = itemOf(any(IgnoredType p)) and
       not scalarRepr(fr) and
       not isTestCode(fe)

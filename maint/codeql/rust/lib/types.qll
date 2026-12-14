@@ -104,7 +104,7 @@ predicate borrowTyped(AstNode n) {
  * Holds if the dependency type at `path` is `Copy`.
  *
  * The extractor leaves dependency derives unexpanded. Rows live in
- * `secret.model.yml`.
+ * `defaults.model.yml`.
  */
 extensible predicate allowCopyableTypes(string path);
 

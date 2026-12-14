@@ -24,8 +24,8 @@ import codeql.rust.controlflow.ControlFlowGraph
  * It names the types that are secret by name, and the files the rules cover.
  */
 signature module SecretPolicySig {
-  /** Holds if `t` is declared secret by its name. */
-  predicate secretByName(TypeItem t);
+  /** Holds if `t` is declared secret. */
+  predicate declaredSecret(TypeItem t);
 
   /** Holds if `f` is a file the secret rules cover. */
   predicate enforcedFile(File f);
@@ -62,7 +62,7 @@ predicate stopsEarly(Function f, string how) {
  * Holds if leaks in `function` are ignored until fixed.
  *
  * The function is owned by `owner` in `unit`. Other items have an empty
- * `owner` and are named by `function`. Rows live in `secret.model.yml`.
+ * `owner` and are named by `function`. Rows live in `defaults.model.yml`.
  */
 extensible predicate ignoreLeak(string unit, string owner, string function);
 
@@ -174,7 +174,7 @@ module Secret<SecretPolicySig P> {
    * unchecked.
    */
   predicate secretType(TypeItem t) {
-    (P::secretByName(t) or declaresErase(t)) and
+    (P::declaredSecret(t) or declaresErase(t)) and
     fileOf(t).fromSource() and
     not isTestCode(t)
   }
@@ -189,7 +189,7 @@ module Secret<SecretPolicySig P> {
    * Holds if a field written as `tr` may hold secret material.
    */
   predicate fieldMayHoldSecret(TypeRepr tr) {
-    P::secretByName(namedTypeItem(tr))
+    P::declaredSecret(namedTypeItem(tr))
     or
     growableType(tr)
     or
@@ -237,7 +237,7 @@ module Secret<SecretPolicySig P> {
     or
     fieldsWipe(t)
     or
-    declaresErase(t) and not P::secretByName(t)
+    declaresErase(t) and not P::declaredSecret(t)
   }
 
   /**
@@ -431,7 +431,7 @@ module Secret<SecretPolicySig P> {
     coveredLocal(p) and
     exists(TypeItem t | t = inferredItem(p) |
       not isWorkspaceFile(fileOf(t)) and
-      P::secretByName(t) and
+      P::declaredSecret(t) and
       not wipesDirectly(t)
     ) and
     keptLocal(p) and

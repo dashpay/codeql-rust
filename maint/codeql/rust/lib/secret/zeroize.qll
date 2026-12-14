@@ -56,7 +56,7 @@ predicate wipesSelf(TypeItem t) {
 /**
  * Holds if the dependency type at `path` erases itself on drop.
  *
- * The extractor leaves dependency bodies out. Rows live in `secret.model.yml`.
+ * The extractor leaves dependency bodies out. Rows live in `defaults.model.yml`.
  */
 extensible predicate erasingTypes(string path);
 
@@ -89,7 +89,7 @@ predicate wipesInBody(Function f) {
  * Holds if calling the method at `path` on a value erases it.
  *
  * This covers erases that are not named `zeroize`. Rows live in
- * `secret.model.yml`.
+ * `defaults.model.yml`.
  */
 extensible predicate allowEraseMethods(string path);
 
