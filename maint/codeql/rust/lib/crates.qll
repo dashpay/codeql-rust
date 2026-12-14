@@ -56,7 +56,7 @@ private predicate hasPolicy(File f, string policy) {
   )
 }
 
-/** Holds if file `f` is in a crate subject to the codec and secret rules. */
+/** Holds if file `f` is in a crate subject to the secret rules. */
 predicate isEnforcedCrate(File f) { hasPolicy(f, "enforced") }
 
 /** Holds if file `f` is in a crate with no public API. */

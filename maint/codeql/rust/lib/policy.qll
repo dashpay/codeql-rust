@@ -36,14 +36,6 @@ predicate hasDerive(TypeItem t, string name) {
 bindingset[name]
 predicate hasTrait(TypeItem t, string name) { implementsTrait(t, name) or hasDerive(t, name) }
 
-/** Holds if `t` is a non-wire type (Unencodable derive, or has __CodecMarker w/o Hashable). */
-predicate isNotEncodable(TypeItem t) {
-  hasDerive(t, "Unencodable")
-  or
-  implementsTrait(t, "__CodecMarker") and
-  not implementsTrait(t, "Hashable")
-}
-
 /** Holds if `t` holds secret or security-sensitive material. */
 predicate isSecretType(TypeItem t) {
   (

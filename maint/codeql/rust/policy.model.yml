@@ -3,7 +3,7 @@ extensions:
   # Policies enabled for each crate in the workspace
   #
   # Available policies:
-  #   `enforced`    subject to the codec and secret rules
+  #   `enforced`    subject to the secret rules
   #   `private`     holds no public API
   - addsTo:
       pack: base-sdk/codeql-rust

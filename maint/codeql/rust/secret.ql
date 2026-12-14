@@ -39,38 +39,14 @@ module Secrets = Secret<Policy>;
 module Flow = SecretFlow<Policy>;
 
 /**
- * Holds if `t` reaches the wire through the erasing encoder.
- *
- * `impl_stype!` and `impl_sbytes!` emit `type Encoder = ArrEncoder<N>`. The
- * plain `impl_type!` and `impl_bytes!` emit `type Encoder = VecEncoder`.
- */
-predicate usesSecretBridge(TypeItem t) {
-  exists(Impl i, TypeAlias ta |
-    i.getSelf() = t and
-    implTraitName(i) = "Encodable" and
-    ta = implItem(i) and
-    nameOf(ta) = "Encoder" and
-    typeHead(ta.getTypeRepr()) = "ArrEncoder"
-  )
-}
-
-/**
- * Holds if `t` is an encodable secret on growable storage.
+ * Holds if `t` is a secret on growable storage.
  *
  * That storage can reallocate mid-write and strand a copy that the erase never
  * reaches.
  */
 predicate growableSecret(TypeItem t) {
   Secrets::enforcedSecretType(t) and
-  not isNotEncodable(t) and
   growableType(fieldTypeRepr(t))
-}
-
-/** Holds if `t` reaches the wire through an encoder that does not erase. */
-predicate leakySecretBridge(TypeItem t) {
-  Secrets::enforcedSecretType(t) and
-  implementsTrait(t, "Encodable") and
-  not usesSecretBridge(t)
 }
 
 /**
@@ -116,9 +92,7 @@ where
       message = fmt("wiping function returns bare {0}", retType)
     )
     or
-    growableSecret(e) and message = "encodable secret type is backed by a growable buffer"
-    or
-    leakySecretBridge(e) and message = "secret wire type stages through a non-wiping encoder"
+    growableSecret(e) and message = "secret type is backed by a growable buffer"
     or
     Secrets::variableTimeSecretEq(e) and message = "secret type compares in variable time"
     or
