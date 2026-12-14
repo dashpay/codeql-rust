@@ -59,17 +59,5 @@ private predicate hasPolicy(File f, string policy) {
 /** Holds if file `f` is in a crate subject to the codec and secret rules. */
 predicate isEnforcedCrate(File f) { hasPolicy(f, "enforced") }
 
-/** Holds if file `f` is in a crate that does not have a `serde` feature. */
-predicate isNonSerdeCrate(File f) { hasPolicy(f, "no-serde") }
-
-/** Holds if file `f` is in a crate whose single-field wrappers are opaque. */
-predicate isOpaqueCrate(File f) { hasPolicy(f, "opaque") }
-
 /** Holds if file `f` is in a crate with no public API. */
 predicate isPrivateCrate(File f) { hasPolicy(f, "private") }
-
-/** Holds if file `f` is in a crate with no derivations expected. */
-predicate isNoDeriveCrate(File f) { hasPolicy(f, "no-derive") }
-
-/** Holds if file `f` is in a crate that can derive `Unencodable`. */
-predicate isUnencodableCrate(File f) { hasPolicy(f, "unencodable") }

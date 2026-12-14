@@ -4,29 +4,25 @@ extensions:
   #
   # Available policies:
   #   `enforced`    subject to the codec and secret rules
-  #   `no-derive`   no derivations expected
-  #   `no-serde`    carries no `serde` feature
-  #   `opaque`      single-field wrappers hide their contents
   #   `private`     holds no public API
-  #   `unencodable` able to derive `Unencodable`, codec coverage expected
   - addsTo:
       pack: base-sdk/codeql-rust
       extensible: cratePolicyEnable
     data:
       # | name               | policies                 |
       # | ------------------ | ------------------------ |
-      - ["bells",              "enforced, no-serde"]
-      - ["dash-dev",           "private, no-derive"]
-      - ["dash-ffi-meta",      "no-serde"]
+      - ["bells",              "enforced"]
+      - ["dash-dev",           "private"]
+      - ["dash-ffi-meta",      ""]
       - ["dash-num",           "enforced"]
-      - ["dash-p2p-core",      "enforced, unencodable"]
-      - ["dash-params",        "enforced, no-serde, unencodable"]
-      - ["dash-pkc",           "enforced, unencodable, opaque"]
-      - ["dash-pkc-ffi",       "no-serde"]
-      - ["dash-pow",           "no-serde"]
-      - ["dash-pow-ffi",       "no-serde"]
-      - ["dash-pow-fuzz",      "no-serde"]
-      - ["dash-primitives",    "enforced, unencodable"]
-      - ["dash-script",        "enforced, unencodable"]
+      - ["dash-p2p-core",      "enforced"]
+      - ["dash-params",        "enforced"]
+      - ["dash-pkc",           "enforced"]
+      - ["dash-pkc-ffi",       ""]
+      - ["dash-pow",           ""]
+      - ["dash-pow-ffi",       ""]
+      - ["dash-pow-fuzz",      ""]
+      - ["dash-primitives",    "enforced"]
+      - ["dash-script",        "enforced"]
       - ["dash-types-marker",  ""]
       - ["dash-types",         "enforced"]

@@ -49,18 +49,6 @@ predicate isTestCode(Locatable t) {
   )
 }
 
-/**
- * Holds if `t` has a derive attribute but no expansions, indicating
- * the extractor could not semantically process the containing file.
- */
-predicate hasUnexpandedDerive(TypeItem t) {
-  exists(Attr a |
-    a = t.getAnAttr() and
-    pathName(a.getMeta().getMetaPath()) = "derive"
-  ) and
-  not exists(t.getADeriveMacroExpansion())
-}
-
 /** Holds if `t` is defined in a build script. */
 private predicate isBuildScript(TypeItem t) { fileOf(t).getAbsolutePath().matches("%/build.rs") }
 
@@ -73,22 +61,3 @@ predicate isSourceType(TypeItem t) {
   not isMacroGenerated(t) and
   not isTestCode(t)
 }
-
-/** Holds if struct `s` has exactly one unnamed (tuple) field. */
-predicate isSingleTupleField(Struct s) { count(s.getFieldList().(TupleFieldList).getField(_)) = 1 }
-
-/** Holds if `t` has a lifetime parameter in its generic params. */
-predicate hasLifetime(TypeItem t) {
-  exists(t.getGenericParamList().getAGenericParam().(LifetimeParam))
-}
-
-/** Gets the crate directory prefix for a source type. */
-string cratePrefix(TypeItem t) {
-  exists(string path |
-    path = fileOf(t).getAbsolutePath() and
-    result = path.regexpCapture("(.*/(?:meta|pkgs)/[^/]+/).*", 1)
-  )
-}
-
-/** Gets the type name of a field in type item `t` (struct, enum, or union). */
-string typeFieldName(TypeItem t) { result = typeHead(fieldTypeRepr(t)) }

@@ -13,18 +13,6 @@ import rust
 private Path implTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).getPath() }
 
 /**
- * Holds if `i` implements `traitName` qualified under `crate`
- * (i.e. the trait path is `<crate>::<traitName>`).
- */
-private predicate implTraitHasCrate(Impl i, string traitName, string crate) {
-  exists(Path p |
-    p = implTraitPath(i) and
-    pathName(p) = traitName and
-    pathQualifierName(p) = crate
-  )
-}
-
-/**
  * Gets the trait name from an impl block's trait reference.
  *
  * Prefers the resolved `Trait` item so an aliased or fully qualified path
@@ -136,56 +124,6 @@ predicate implementsPlainTrait(TypeItem t, string traitName) {
     not hasTraitTypeArg(i) and
     traitName = implTraitName(i)
   )
-}
-
-/**
- * Holds if `t` has a derived impl for `traitName` under `crate`
- * (i.e. the trait path is `::<crate>::<traitName>`).
- */
-private predicate hasDerivedImplInCrate(TypeItem t, string traitName, string crate) {
-  exists(MacroItems expansion, Impl i |
-    expansion = t.getADeriveMacroExpansion() and
-    i = expansion.getItem(_) and
-    implTraitHasCrate(i, traitName, crate)
-  )
-}
-
-/**
- * Holds if `t` has a manual impl for `traitName` under `crate`
- * (i.e. the trait path is `<crate>::<traitName>`).
- */
-private predicate hasManualImplInCrate(TypeItem t, string traitName, string crate) {
-  exists(Impl i |
-    fileOf(i) = fileOf(t) and
-    implSelfName(i) = nameOf(t) and
-    not isMacroGenerated(i) and
-    implTraitHasCrate(i, traitName, crate) and
-    i.(AstNode).getParentNode() = t.(AstNode).getParentNode()
-  )
-}
-
-/**
- * Holds if `t` has a macro-generated (non-derive) impl for `traitName`
- * under `crate` (e.g. from `impl_num!`).
- */
-private predicate hasMacroImplInCrate(TypeItem t, string traitName, string crate) {
-  exists(MacroItems m, Impl i |
-    i = m.getItem(_) and
-    not m = t.getADeriveMacroExpansion() and
-    fileOf(i) = fileOf(t) and
-    implSelfName(i) = nameOf(t) and
-    implTraitHasCrate(i, traitName, crate)
-  )
-}
-
-/**
- * Holds if `t` implements `traitName` under `crate` via derive,
- * manual impl, or non-derive macro expansion.
- */
-predicate implementsTraitInCrate(TypeItem t, string traitName, string crate) {
-  hasDerivedImplInCrate(t, traitName, crate) or
-  hasManualImplInCrate(t, traitName, crate) or
-  hasMacroImplInCrate(t, traitName, crate)
 }
 
 /** Binds an inherent impl (no trait) for `t`. */

@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 _SOURCE_KEYWORDS = (
-  "Serialize", "Deserialize", "Unencodable", "TypeId", "Zeroize", "#[cfg",
+  "Unencodable", "Zeroize", "#[cfg",
 )
 _TARGET_PACK = "base-sdk/codeql-rust"
 _TARGET_RANGE = "*"
