@@ -63,22 +63,6 @@ predicate exposedFunction(Function f) {
   )
 }
 
-/**
- * Holds if `over` in `i` overrides the default body that `decl` supplies
- * in trait `t`, i.e. both layers define the same method name and the
- * trait's declaration carries a body of its own.
- */
-predicate overridesDefault(Trait t, Function decl, Impl i, Function over) {
-  decl = traitMethod(t) and
-  decl.hasBody() and
-  implTraitName(i) = nameOf(t) and
-  over = implMethod(i) and
-  nameOf(over) = nameOf(decl)
-}
-
-/** Gets a method declared directly in `t`'s associated item list. */
-private Function traitMethod(Trait t) { result = t.getAssocItemList().getAnAssocItem() }
-
 /** Holds if `t` has a derived impl for `traitName`. */
 predicate hasDerivedImpl(TypeItem t, string traitName) {
   exists(MacroItems expansion, Impl i |

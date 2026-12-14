@@ -82,6 +82,3 @@ predicate isSecretType(TypeItem t) {
       "__Seed"
     ]
 }
-
-/** Holds if `name` is a trait whose methods must have a body in exactly one layer. */
-predicate isMutexTrait(string name) { name = "BlsScheme" }
