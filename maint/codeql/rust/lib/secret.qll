@@ -207,6 +207,8 @@ module Secret<SecretPolicySig P> {
     or
     growableType(tr)
     or
+    storageType(namedTypeItem(tr))
+    or
     // Raw storage, an array of scalars at any depth. An array of a named type
     // is judged by its element, as a carrier.
     rawArray(tr)
@@ -231,6 +233,8 @@ module Secret<SecretPolicySig P> {
       fieldMayHoldSecret(tr) and
       (
         not exists(fieldTypeRepr(namedTypeItem(tr)))
+        or
+        storageType(namedTypeItem(tr))
         or
         fieldNotWiped(fieldTypeRepr(namedTypeItem(tr)))
       )

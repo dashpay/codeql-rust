@@ -68,6 +68,22 @@ private class ErasingType extends ModelPath {
 /** Holds if the dependency type `t` erases itself on drop. */
 predicate externalWiper(TypeItem t) { t = itemOf(any(ErasingType p)) }
 
+/**
+ * Holds if the dependency type at `path` is raw storage, as an array is.
+ *
+ * It erases nothing on drop, and a secret in it is the holder's to erase.
+ * Rows live in `defaults.model.yml`.
+ */
+extensible predicate storageTypes(string path);
+
+/** A path a `storageTypes` row names. */
+private class StorageType extends ModelPath {
+  StorageType() { storageTypes(this) }
+}
+
+/** Holds if the dependency type `t` is raw storage. */
+predicate storageType(TypeItem t) { t = itemOf(any(StorageType p)) }
+
 /** Holds if `t` erases its own storage, without delegating to a field. */
 predicate wipesDirectly(TypeItem t) {
   wipesSelf(t)

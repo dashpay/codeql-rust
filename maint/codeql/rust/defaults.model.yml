@@ -26,6 +26,12 @@ extensions:
       extensible: erasingTypes
     data: []
 
+  # Dependency types that serve as raw storage
+  - addsTo:
+      pack: dashpay/codeql-rust
+      extensible: storageTypes
+    data: []
+
   # Known violations
   - addsTo:
       pack: dashpay/codeql-rust
