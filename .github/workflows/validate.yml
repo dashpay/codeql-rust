@@ -10,7 +10,16 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            bundle: linux-arm64
+          - os: windows-latest
+            bundle: win64
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v7
@@ -19,6 +28,7 @@ jobs:
 
       - name: Read pinned CodeQL version
         id: pin
+        shell: bash
         run: echo "version=$(cat .codeqlversion)" >> "$GITHUB_OUTPUT"
 
       - name: Set up CodeQL
@@ -26,7 +36,7 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: rust
-          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v${{ steps.pin.outputs.version }}/codeql-bundle-linux-arm64.tar.gz
+          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v${{ steps.pin.outputs.version }}/codeql-bundle-${{ matrix.bundle }}.tar.gz
 
       - name: Setup Just
         uses: extractions/setup-just@v4
