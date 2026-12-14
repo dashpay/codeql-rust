@@ -1,0 +1,47 @@
+name: Validate CodeQL
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Read pinned CodeQL version
+        id: pin
+        run: echo "version=$(cat .codeqlversion)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up CodeQL
+        id: codeql
+        uses: github/codeql-action/init@v4
+        with:
+          languages: rust
+          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v${{ steps.pin.outputs.version }}/codeql-bundle-linux-arm64.tar.gz
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4
+
+      - name: Fetch CodeQL dependencies
+        run: just init
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+
+      - name: Check CodeQL formatting
+        run: just fmt-check
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+
+      - name: Compile CodeQL queries
+        run: just compile
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}

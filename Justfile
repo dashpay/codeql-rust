@@ -7,6 +7,8 @@ codeql_dir := if env("CODEQL_BIN", "") == "" { "" } else { parent_directory(env(
 path_sep := if os_family() == "windows" { ";" } else { ":" }
 export PATH := if codeql_dir == "" { env("PATH") } else { codeql_dir + path_sep + env("PATH") }
 
+mod gha 'contrib/gha.just'
+
 pack := "maint/codeql/rust"
 ql_files := replace(`git ls-files -- '*.ql' '*.qll'`, "\n", " ")
 
