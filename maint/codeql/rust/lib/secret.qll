@@ -316,8 +316,8 @@ module Secret<SecretPolicySig P> {
   }
 
   /**
-   * Holds if a method of a secret type answers a yes/no question about its own
-   * bytes in variable time, using `how`.
+   * Holds if `f`, a method of a secret type, answers a yes/no question about its
+   * own bytes in variable time, using `how`.
    *
    * `PartialEq` has its own rule, so `eq` is skipped. This covers predicates
    * beside it, such as an `is_null` that returns at the first non-zero byte and
