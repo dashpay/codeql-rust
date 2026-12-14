@@ -4,7 +4,6 @@ extensions:
   #
   # Available policies:
   #   `enforced`    subject to the codec and secret rules
-  #   `getter`      structs keep fields private behind getters
   #   `no-derive`   no derivations expected
   #   `no-serde`    carries no `serde` feature
   #   `opaque`      single-field wrappers hide their contents
@@ -20,14 +19,14 @@ extensions:
       - ["dash-dev",           "private, no-derive"]
       - ["dash-ffi-meta",      "no-serde"]
       - ["dash-num",           "enforced"]
-      - ["dash-p2p-core",      "enforced, getter, unencodable"]
+      - ["dash-p2p-core",      "enforced, unencodable"]
       - ["dash-params",        "enforced, no-serde, unencodable"]
       - ["dash-pkc",           "enforced, unencodable, opaque"]
       - ["dash-pkc-ffi",       "no-serde"]
       - ["dash-pow",           "no-serde"]
       - ["dash-pow-ffi",       "no-serde"]
       - ["dash-pow-fuzz",      "no-serde"]
-      - ["dash-primitives",    "enforced, getter, unencodable"]
+      - ["dash-primitives",    "enforced, unencodable"]
       - ["dash-script",        "enforced, unencodable"]
       - ["dash-types-marker",  ""]
       - ["dash-types",         "enforced"]
