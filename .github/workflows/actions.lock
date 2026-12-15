@@ -3,6 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/conventions.yml':
+        - 'actions/checkout@v7'
+        - 'amannn/action-semantic-pull-request@v6'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7'
         - 'extractions/setup-just@v4'
@@ -13,6 +16,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'amannn/action-semantic-pull-request@v6':
+        ref: 'v6'
+        commit: 'sha1-66e72920af32222769c386d81f89656ebcb6d6d5'
+        owner_id: 4038316
+        repo_id: 220418983
     'extractions/setup-crate@0551596312d4008a6dfbc4d3c38fa20eaef46d2d':
         ref: 'v2.0.0'
         commit: 'sha1-0551596312d4008a6dfbc4d3c38fa20eaef46d2d'

@@ -1,0 +1,68 @@
+name: Check conventions
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    runs-on: ubuntu-slim
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: &depth 100
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check pull request title
+        uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: &types |
+            build
+            docs
+            feat
+            fix
+            lint
+            refactor
+            test
+            misc
+            chore
+          disallowScopes: ".+"
+
+      - name: Check commit subjects
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          TYPES: *types
+          SCOPES: ""
+          COUNT: ${{ github.event.pull_request.commits }}
+          DEPTH: *depth
+        run: |
+          if [ "$COUNT" -gt "$DEPTH" ]; then
+            echo "::error::pull request contains too many commits ($COUNT > $DEPTH)"
+            exit 1
+          fi
+          known() { [ -n "$1" ] && grep -qxF -- "$1" <<< "$2"; }
+          errors=$(git log --format='%h %s' -n "$COUNT" | while read -r sha subject; do
+            head=${subject%%: *}   # what comes before ": "
+            head=${head%!}         # less a breaking-change mark
+            type=${head%%(*}       # less a scope
+            scope=${head#"$type"}  # the scope, in parentheses, if any
+            scope=${scope#(}
+            scope=${scope%)}
+            known "$type" "$TYPES" || echo "::error::$sha has no known type: $subject"
+            for s in ${scope//,/ }; do
+              known "$s" "$SCOPES" || echo "::error::$sha has an unknown scope, $s: $subject"
+            done
+          done)
+          echo "$errors"
+          [ -z "$errors" ]
