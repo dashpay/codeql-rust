@@ -4,43 +4,43 @@
 extensions:
   # Types that hold secret material, as `crate::module::Type`.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: secretTypes
     data: []
 
   # Dependency types that are `Copy`, leaving the original behind on move.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: allowCopyableTypes
     data: []
 
   # Non-`zeroize` methods that erase a value.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: allowEraseMethods
     data: []
 
   # Dependency types that erase themselves on drop.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: erasingTypes
     data: []
 
   # Dependency types that serve as raw storage
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: storageTypes
     data: []
 
   # Known violations
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: ignoreLeak
     data: []
 
   # Variables audited by hand to stage a secret safely.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: ignoreSinks
     data: []
       # | crate::module::function | local variable |
@@ -48,18 +48,18 @@ extensions:
 
   # Types not considered secret-holding or likely to carry public data.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: ignoreTypes
     data: []
 
   # Variables and parameters that carry a secret.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: secretVariables
     data: []
 
   # Source lines that hold look-out keywords, as `contrib/gen_srclines.py` writes them.
   - addsTo:
-      pack: dashpay/codeql-rust
+      pack: dashpay/codeql-rust-common
       extensible: sourceLineContent
     data: []

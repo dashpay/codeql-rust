@@ -7,9 +7,9 @@
  *              the type layer.
  */
 
-import lib.ast
-import lib.paths
-import lib.policy
+import dashpay.rust.common.ast
+import dashpay.rust.common.paths
+import dashpay.rust.common.policy
 import rust
 private import codeql.rust.internal.typeinference.Type as T
 private import codeql.rust.internal.typeinference.TypeInference as TI

@@ -15,12 +15,8 @@ dependencies:
     version: 1.0.57
   codeql/rust-all:
     version: 0.2.21
-  codeql/rust-queries:
-    version: 0.1.42
   codeql/ssa:
     version: 2.0.33
-  codeql/suite-helpers:
-    version: 1.0.57
   codeql/threat-models:
     version: 1.0.57
   codeql/tutorial:

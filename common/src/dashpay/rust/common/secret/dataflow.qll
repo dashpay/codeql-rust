@@ -8,15 +8,15 @@
  *              in `Zeroizing`.
  */
 
-import lib.ast
-import lib.filters
-import lib.paths
-import lib.places
-import lib.secret
-import lib.secret.subtle
-import lib.secret.zeroize
-import lib.traits
-import lib.types
+import dashpay.rust.common.ast
+import dashpay.rust.common.filters
+import dashpay.rust.common.paths
+import dashpay.rust.common.places
+import dashpay.rust.common.secret
+import dashpay.rust.common.secret.subtle
+import dashpay.rust.common.secret.zeroize
+import dashpay.rust.common.traits
+import dashpay.rust.common.types
 import rust
 import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking

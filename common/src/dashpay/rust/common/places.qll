@@ -7,9 +7,9 @@
  *              from, where it goes and what is called on it.
  */
 
-import lib.ast
-import lib.traits
-import lib.types
+import dashpay.rust.common.ast
+import dashpay.rust.common.traits
+import dashpay.rust.common.types
 import rust
 
 /**

@@ -1,0 +1,23 @@
+/**
+ * Copyright (c) 2026-present, The Dash Core developers
+ * SPDX-License-Identifier: MIT
+ * See the accompanying file LICENSE or https://opensource.org/license/MIT
+ *
+ * @id rust/subtle/secret-type-variable-time-eq
+ * @name Secret type compares in variable time
+ * @description A secret type must decide equality in constant time.
+ * @kind problem
+ * @precision high
+ * @problem.severity error
+ * @tags security
+ */
+
+import dashpay.rust.common.secret.rules
+import rust
+
+from Locatable e, string message
+where
+  Secrets::variableTimeSecretEq(e) and
+  message = "secret type compares in variable time" and
+  not Secrets::ignoreLeakAt(e)
+select e, message

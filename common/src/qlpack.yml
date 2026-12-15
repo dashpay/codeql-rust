@@ -1,0 +1,9 @@
+name: dashpay/codeql-rust-common
+version: 0.0.0
+description: Library and data extensions shared by queries
+license: MIT
+library: true
+dataExtensions:
+  - "ext/*.model.yml"
+dependencies:
+  codeql/rust-all: 0.2.21

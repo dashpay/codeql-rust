@@ -6,12 +6,12 @@
  * @description Rule-specific policy predicates for type classification.
  */
 
-import lib.ast
-import lib.crates
-import lib.filters
-import lib.paths
-import lib.source_lines
-import lib.traits
+import dashpay.rust.common.ast
+import dashpay.rust.common.crates
+import dashpay.rust.common.filters
+import dashpay.rust.common.paths
+import dashpay.rust.common.source_lines
+import dashpay.rust.common.traits
 import rust
 
 /** Holds if `t` carries `#[derive(...name...)]` detected via source-line scanning. */

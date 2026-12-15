@@ -7,12 +7,12 @@
  *              This covers types that erase themselves, and erasing by hand.
  */
 
-import lib.ast
-import lib.paths
-import lib.places
-import lib.policy
-import lib.traits
-import lib.types
+import dashpay.rust.common.ast
+import dashpay.rust.common.paths
+import dashpay.rust.common.places
+import dashpay.rust.common.policy
+import dashpay.rust.common.traits
+import dashpay.rust.common.types
 import rust
 
 /**

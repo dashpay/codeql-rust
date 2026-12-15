@@ -7,8 +7,8 @@
  *              This covers constant-time comparison.
  */
 
-import lib.ast
-import lib.traits
+import dashpay.rust.common.ast
+import dashpay.rust.common.traits
 import rust
 
 /** Holds if `f` compares through `subtle`. */

@@ -36,14 +36,16 @@ jobs:
             test
             misc
             chore
-          disallowScopes: ".+"
+          scopes: &scopes |
+            zeroize
+            subtle
 
       - name: Check commit subjects
         if: ${{ !cancelled() }}
         shell: bash
         env:
           TYPES: *types
-          SCOPES: ""
+          SCOPES: *scopes
           COUNT: ${{ github.event.pull_request.commits }}
           DEPTH: *depth
         run: |

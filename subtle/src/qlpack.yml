@@ -1,0 +1,8 @@
+name: dashpay/codeql-rust-subtle
+version: 0.0.0
+description: Queries for Rust secrets compared in variable time
+license: MIT
+defaultSuiteFile: codeql-suites/subtle_default.qls
+dependencies:
+  dashpay/codeql-rust-common: ${workspace}
+  codeql/rust-all: 0.2.21

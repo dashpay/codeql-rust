@@ -13,7 +13,7 @@ import 'contrib/sarif.just'
 
 mod gha 'contrib/gha.just'
 
-pack := "maint/codeql/rust"
+query_packs := "zeroize/src subtle/src"
 ql_files := replace(`git ls-files -- '*.ql' '*.qll'`, "\n", " ")
 ql_db := cache / "lint-db"
 ql_sarif := cache / "lint.sarif"
@@ -23,7 +23,7 @@ default:
 
 # Validate that queries compile
 compile: init
-    codeql query compile --check-only --threads=0 {{ pack }}
+    codeql query compile --check-only --threads=0 {{ query_packs }}
 
 # Format tracked QL files in-place
 fmt-apply:
@@ -34,12 +34,16 @@ fmt-check:
     codeql query format --check-only {{ ql_files }}
 
 # Fetch the packs queries depend on
-init:
-    codeql pack install {{ pack }}
+init: (_pack-install "common/src") (_pack-install "zeroize/src") \
+    (_pack-install "subtle/src")
 
-# Run CodeQL's own queries for QL over the pack, writing SARIF
-lint: _ql-extractor _cache && (_sarif-report ql_sarif pack)
+_pack-install dir:
+    codeql pack install {{ dir }}
+
+# Run CodeQL's own queries for QL over the packs, writing SARIF
+lint: _ql-extractor _cache && (_sarif-report ql_sarif ".")
     codeql database create {{ ql_db }} --overwrite --language=ql \
-        --search-path={{ ql_extractor }} --source-root={{ pack }}
+        --search-path={{ ql_extractor }}{{ path_sep }}{{ ql_src }} --source-root=. \
+        --codescanning-config={{ ql_config }}
     codeql database analyze {{ ql_db }} {{ ql_suite }} --threads=0 \
         --additional-packs={{ ql_src }} --format=sarif-latest --output={{ ql_sarif }}

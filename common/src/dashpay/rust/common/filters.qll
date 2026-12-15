@@ -6,7 +6,7 @@
  * @description Common predicates for filtering types by context.
  */
 
-import lib.ast
+import dashpay.rust.common.ast
 import rust
 
 /** Materialises function spans per file for containment checks. */

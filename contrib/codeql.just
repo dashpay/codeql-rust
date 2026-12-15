@@ -4,8 +4,10 @@
 # the github/codeql submodule, pinned at the tag matching .codeqlversion.
 ql_src := "third_party/codeql"
 ql_extractor := ql_src / "ql/extractor-pack"
-# Its code scanning suite, less the rules contrib/ql-lint.qls opts out of
-ql_suite := "contrib/ql-lint.qls"
+# Its code scanning suite, less the rules contrib/ql_lint.qls opts out of
+ql_suite := "contrib/ql_lint.qls"
+# What the QL database indexes: this repository, less github/codeql
+ql_config := "contrib/ql_lint.yml"
 # Where the CLI looks for an extractor's binary, as `CODEQL_PLATFORM` names it
 ql_platform := if os() == "windows" {
     "win64"

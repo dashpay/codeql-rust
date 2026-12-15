@@ -1,0 +1,2 @@
+- description: Default queries of dashpay/codeql-rust-zeroize
+- queries: .

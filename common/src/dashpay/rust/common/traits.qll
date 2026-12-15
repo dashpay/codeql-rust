@@ -6,7 +6,7 @@
  * @description Helpers for inspecting trait impls and derive macros.
  */
 
-import lib.ast
+import dashpay.rust.common.ast
 import rust
 
 /** Gets the path from an impl block's trait reference. */

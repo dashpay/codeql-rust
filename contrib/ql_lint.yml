@@ -1,0 +1,8 @@
+paths-ignore:
+  - third_party
+  - .cache
+  - '**/*.testproj'
+  - .vscode
+disable-default-queries: true
+queries:
+  - uses: ./contrib/ql_lint.qls

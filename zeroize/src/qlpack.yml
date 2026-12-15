@@ -1,0 +1,8 @@
+name: dashpay/codeql-rust-zeroize
+version: 0.0.0
+description: Queries for Rust secrets that outlive their use or escape wiping
+license: MIT
+defaultSuiteFile: codeql-suites/zeroize_default.qls
+dependencies:
+  dashpay/codeql-rust-common: ${workspace}
+  codeql/rust-all: 0.2.21

@@ -6,7 +6,7 @@
  * @description AST node accessors and navigation.
  */
 
-import lib.files
+import dashpay.rust.common.files
 import rust
 private import codeql.rust.internal.typeinference.Type as T
 private import codeql.rust.internal.typeinference.TypeMention
