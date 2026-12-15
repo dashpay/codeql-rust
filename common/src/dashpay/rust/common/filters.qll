@@ -134,3 +134,14 @@ predicate isTestCode(Locatable t) {
   or
   exists(File f | f = fileOf(t) and exists(SourceFile s | s.getFile() = f) and not shippedFile(f))
 }
+
+/**
+ * Holds if `n` sits inside a `debug_assert!`, `debug_assert_eq!` or
+ * `debug_assert_ne!`, which a release build compiles out.
+ */
+predicate inDebugAssertion(AstNode n) {
+  n.(MacroCall).resolveMacro().(Addressable).getCanonicalPath() =
+    ["core::macros::debug_assert", "core::macros::debug_assert_eq", "core::macros::debug_assert_ne"]
+  or
+  inDebugAssertion(n.getParentNode())
+}

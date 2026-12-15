@@ -50,7 +50,7 @@ impl Scalar {
 
     // A debug assertion is compiled out of a release build.
     pub fn checks(&self) -> u64 {
-        debug_assert!(self.0[0] < 1 << 62); // $ SPURIOUS: Alert
+        debug_assert!(self.0[0] < 1 << 62);
         self.0[0]
     }
 

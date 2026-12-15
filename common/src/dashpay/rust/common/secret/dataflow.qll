@@ -461,10 +461,14 @@ module SecretFlow<SecretPolicySig P> {
    * there shows in the time or the cache lines an operation takes.
    *
    * So does the receiver of a short-circuiting adapter such as `any`.
+   *
+   * A debug assertion is compiled out of a release build, so it decides
+   * nothing there.
    */
   predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
     constantTimeScope(enclosingFunction(e)) and
+    not inDebugAssertion(e) and
     not comparesSecretType(enclosingFunction(e)) and
     (
       e = any(IfExpr ie).getCondition()
