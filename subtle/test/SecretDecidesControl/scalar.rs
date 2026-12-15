@@ -135,7 +135,7 @@ fn helper(limb: u64) -> u64 {
 
 // Neither declared nor called from a constant-time function.
 pub fn outside(s: &Scalar) -> u64 {
-    if s.0[3] == 0 { 1 } else { 0 } // $ SPURIOUS: Alert
+    if s.0[3] == 0 { 1 } else { 0 }
 }
 
 trait IsZero {
