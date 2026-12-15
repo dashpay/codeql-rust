@@ -212,8 +212,13 @@ private Expr outParamPlace(Expr arg) {
  * writing. A local is lent through an out-parameter or as the receiver, as
  * `copy_from_slice` does.
  */
-predicate opaqueStep(Expr arg, Expr to) {
-  exists(Call call | opaqueCall(call) and arg = call.getAnArgument() |
+predicate opaqueStep(Expr arg, Expr to) { opaqueStepVia(_, arg, to) }
+
+/** Holds if `opaqueStep(arg, to)` holds through `call`. */
+predicate opaqueStepVia(Call call, Expr arg, Expr to) {
+  opaqueCall(call) and
+  arg = call.getAnArgument() and
+  (
     to = call
     or
     // The write goes through another argument, never through `arg`.

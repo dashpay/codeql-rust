@@ -550,7 +550,11 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b)
+      SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      // A buffer an opaque call writes holds the secret only after the call.
+      not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
+        not afterLending(call, b.asExpr().(VariableAccess).getVariable(), cfgNode(b.asExpr()))
+      )
       or
       // A method result depends on a secret receiver or argument, comparisons
       // and bit tests included. `publicOutcome` names the methods whose result
@@ -562,6 +566,16 @@ module SecretFlow<SecretPolicySig P> {
       or
       exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
       or
+      // A call, the workspace's own included, may write what it computes from
+      // one argument into a buffer lent beside it, as a decoder fills `out`.
+      exists(Call call, Expr lent, Variable v |
+        lends(call, lent, v) and
+        a.asExpr() = call.getAnArgument() and
+        lent != a.asExpr() and
+        b.asExpr() = v.getAnAccess() and
+        afterLending(call, v, cfgNode(b.asExpr()))
+      )
+      or
       exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
       or
       b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
@@ -571,6 +585,45 @@ module SecretFlow<SecretPolicySig P> {
       // A range is as secret as where it starts or ends.
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
+  }
+
+  /** Gets the control flow node of `n`. */
+  private CfgNode cfgNode(AstNode n) { result.getAstNode() = n }
+
+  /** Holds if `call` lends `v` as `lent`, a buffer it may write into. */
+  private predicate lends(Call call, Expr lent, Variable v) {
+    lent = call.getAnArgument() and
+    (
+      lent.(RefExpr).isMut() and placeRoot(lent.(RefExpr).getExpr()) = v.getAnAccess()
+      or
+      lent = v.getAnAccess() and
+      (
+        any(LetStmt s | s.getPat() = v.getPat()).getInitializer().(RefExpr).isMut() or
+        any(Param p | p.getPat() = v.getPat()).getTypeRepr().(RefTypeRepr).isMut()
+      )
+    )
+  }
+
+  /** Holds if `call` may write into `v`, lent to it or to an opaque call. */
+  private predicate lentTo(Call call, Variable v) {
+    lends(call, _, v)
+    or
+    exists(Expr to | opaqueStepVia(call, _, to) |
+      to != call and v = to.(VariableAccess).getVariable()
+    )
+  }
+
+  /**
+   * Holds if `n` runs after `call` lends `v`, before `v` is bound again, so a
+   * read at `n` may see what the call wrote.
+   */
+  private predicate afterLending(Call call, Variable v, CfgNode n) {
+    (
+      lentTo(call, v) and n = cfgNode(call).getASuccessor()
+      or
+      exists(CfgNode m | afterLending(call, v, m) and n = m.getASuccessor())
+    ) and
+    not n = cfgNode(v.getPat())
   }
 
   /** Gets the name of a method whose result is public whatever its input. */

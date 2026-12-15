@@ -36,3 +36,32 @@ pub struct Word(pub u64);
 pub fn check(x: Word) -> u8 {
     if x.0 & 1 != 0 { 1 } else { 0 } // $ Alert
 }
+
+fn decode_streamed(bytes: &[u8], out: &mut [u16]) {
+    let mut out = out.iter_mut();
+    for pair in bytes.chunks_exact(2) {
+        if let Some(c) = out.next() {
+            *c = u16::from(pair[0]) | (u16::from(pair[1]) << 8);
+        }
+    }
+}
+
+// Rejects as above, through a decoder that writes through an iterator.
+pub fn encode_streamed(ek: &[u8]) -> Result<u16, ()> {
+    let mut t = [0u16; 4];
+    let t = &mut t[..];
+    decode_streamed(ek, t);
+    if t.iter().any(|&c| c >= Q) { // $ Alert
+        return Err(());
+    }
+    Ok(t[0])
+}
+
+// Rejects as above, through a buffer the caller lends.
+pub fn encode_into(ek: &[u8], out: &mut [u16]) -> Result<u16, ()> {
+    decode_streamed(ek, out);
+    if out.iter().any(|&c| c >= Q) { // $ Alert
+        return Err(());
+    }
+    Ok(out[0])
+}
