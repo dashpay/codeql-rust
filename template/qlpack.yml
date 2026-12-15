@@ -1,12 +1,12 @@
 # To define the data extensions for this query pack
 #   - Copy `template` (this directory) to `.github/codeql/extensions/${name}`
-#   - Copy `maint/codeql/rust/defaults.model.yml` to the extension directory
+#   - Copy `common/src/ext/defaults.model.yml` to the extension directory
 #   - Populate the extension to satisfy the extensible predicates
 
 name: local/codeql-rust-policy
 version: 0.0.0
 library: true
 extensionTargets:
-  dashpay/codeql-rust: "*"
+  dashpay/codeql-rust-common: "*"
 dataExtensions:
   - "*.model.yml"

@@ -25,7 +25,7 @@ from pathlib import Path
 _SOURCE_KEYWORDS = (
   "Copy", "Zeroize", "#[cfg",
 )
-_TARGET_PACK = "dashpay/codeql-rust"
+_TARGET_PACK = "dashpay/codeql-rust-common"
 _TARGET_RANGE = "*"
 
 

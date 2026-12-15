@@ -1,0 +1,85 @@
+/**
+ * Copyright (c) 2026-present, The Dash Core developers
+ * SPDX-License-Identifier: MIT
+ * See the accompanying file LICENSE or https://opensource.org/license/MIT
+ *
+ * @description Helpers for inspecting trait impls and derive macros.
+ */
+
+import dashpay.rust.common.ast
+import rust
+
+/** Gets the path from an impl block's trait reference. */
+private Path implTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).getPath() }
+
+/**
+ * Gets the trait name from an impl block's trait reference.
+ *
+ * Prefers the resolved `Trait` item so an aliased or fully qualified path
+ * still reports the trait's own name, falling back to the written path when
+ * the trait lives in a crate the extractor did not resolve.
+ */
+string implTraitName(Impl i) {
+  result = nameOf(i.getTrait())
+  or
+  not exists(i.getTrait()) and
+  result = pathName(implTraitPath(i))
+}
+
+/** Gets the type name from an impl block's self type. */
+string implSelfName(Impl i) { result = pathName(i.getSelfTy().(PathTypeRepr).getPath()) }
+
+/** Gets an item declared in `i`'s associated item list. */
+AssocItem implItem(Impl i) { result = i.getAssocItemList().getAnAssocItem() }
+
+/** Gets a method defined in `i`'s associated item list. */
+private Function implMethod(Impl i) { result = implItem(i) }
+
+/** Gets the method `name` that `t`'s impl of `trait` defines. */
+Function methodOf(TypeItem t, string trait, string name) {
+  exists(Impl i |
+    i.getSelf() = t and
+    implTraitName(i) = trait and
+    result = implMethod(i) and
+    nameOf(result) = name
+  )
+}
+
+/**
+ * Holds if `f` is reachable from outside its crate.
+ *
+ * It is bare `pub`, or a method of a trait that is foreign, bare `pub` or
+ * unresolved.
+ */
+predicate exposedFunction(Function f) {
+  isBarePublic(f.getVisibility())
+  or
+  exists(Impl i | f = implMethod(i) and exists(i.getTraitTy()) |
+    not exists(implTrait(i))
+    or
+    exists(Trait t | t = implTrait(i) |
+      not isWorkspaceFile(fileOf(t)) or isBarePublic(t.getVisibility())
+    )
+  )
+}
+
+/** Holds if `t` has a derived impl for `traitName`. */
+predicate hasDerivedImpl(TypeItem t, string traitName) {
+  exists(MacroItems expansion, Impl i |
+    expansion = t.getADeriveMacroExpansion() and
+    i = expansion.getItem(_) and
+    implTraitName(i) = traitName
+  )
+}
+
+/**
+ * Holds if `t` implements `traitName`.
+ *
+ * Resolves the impl's self type rather than matching it by name and enclosing
+ * scope, so generic impls (`impl<S: Marker> Zeroize for Bag<S>`), impls written
+ * in another module, and `macro_rules!`-generated impls are all covered without
+ * enumerating where they may appear.
+ */
+predicate implementsTrait(TypeItem t, string traitName) {
+  exists(Impl i | i.getSelf() = t and implTraitName(i) = traitName)
+}
