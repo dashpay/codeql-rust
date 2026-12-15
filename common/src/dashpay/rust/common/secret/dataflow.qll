@@ -539,6 +539,8 @@ module SecretFlow<SecretPolicySig P> {
       or
       n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
       or
+      enumerateIndex(n.asExpr())
+      or
       exists(TypeItem t | t = inferredItem(n.asExpr()) |
         isWorkspaceFile(fileOf(t)) and
         not S::secretType(t) and
@@ -589,6 +591,53 @@ module SecretFlow<SecretPolicySig P> {
       // A range is as secret as where it starts or ends.
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
+  }
+
+  /**
+   * Holds if `e` reads the counter of a loop such as
+   * `for (i, x) in xs.iter().enumerate()`. It counts iterations, which are as
+   * public as the length.
+   */
+  predicate enumerateIndex(Expr e) {
+    exists(ForExpr fe, TuplePat tp, Variable v |
+      standardEnumerate(fe.getIterable()) and
+      tp = fe.getPat() and
+      v.getPat() = tp.getField(0) and
+      // A counter that can be set again may hold anything.
+      not v.getPat().(IdentPat).isMut() and
+      e = v.getAnAccess()
+    )
+  }
+
+  /**
+   * Holds if `e` calls `Iterator::enumerate`, or, left unresolved, is so named
+   * and is called on `iter`, `iter_mut` or `into_iter`, or shares its name
+   * with nothing in the workspace.
+   */
+  private predicate standardEnumerate(MethodCallExpr e) {
+    e.getIdentifier().getText() = "enumerate" and
+    if exists(e.getStaticTarget())
+    then standardOrUnique(e, "enumerate")
+    else (
+      standardOrUnique(e.getReceiver(), ["iter", "iter_mut", "into_iter"])
+      or
+      standardOrUnique(e, "enumerate")
+    )
+  }
+
+  /**
+   * Holds if `e` calls the method `name` of the standard library, or, left
+   * unresolved, nothing in the workspace shares the name.
+   */
+  bindingset[name]
+  private predicate standardOrUnique(MethodCallExpr e, string name) {
+    e.getIdentifier().getText() = name and
+    if exists(e.getStaticTarget())
+    then
+      e.getStaticTarget()
+          .getCanonicalPath()
+          .regexpMatch("(<?(core|alloc|std)::|<\\[\\]>::|.*\\b(core|alloc|std)::iter::).*")
+    else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
   }
 
   /** Gets the control flow node of `n`. */

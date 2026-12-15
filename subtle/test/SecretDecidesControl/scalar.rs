@@ -91,7 +91,7 @@ impl Scalar {
     // Indexes by the counter `enumerate` pairs with each limb.
     pub fn counts(&self, out: &mut [u64; 4]) {
         for (i, limb) in self.0.iter().enumerate() {
-            out[i] = *limb; // $ SPURIOUS: Alert
+            out[i] = *limb;
         }
     }
 
