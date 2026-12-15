@@ -4,9 +4,9 @@
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
  * @id rust/subtle/secret-decides-control
- * @name Secret decides a branch, a loop or an index
- * @description In a crate that owns arithmetic on secrets, secret material must
- *              decide no branch, loop bound or index.
+ * @name Secret decides a branch, a loop, an index or a division
+ * @description In code that must run in constant time, secret material must
+ *              decide no branch, loop bound, index or division.
  * @kind problem
  * @precision high
  * @problem.severity error
@@ -19,6 +19,6 @@ import rust
 from Locatable e, string message
 where
   Flow::secretControlEscape(e) and
-  message = "secret material decides a branch, a loop or an index" and
+  message = "secret material decides a branch, a loop, an index or a division" and
   not Secrets::ignoreLeakAt(e)
 select e, message

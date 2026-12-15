@@ -20,6 +20,8 @@ import dashpay.rust.common.types
 import rust
 import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
+private import codeql.rust.frameworks.stdlib.Stdlib
 
 /**
  * Holds if the local `local` of the function at `path` is ignored as a sink.
@@ -70,8 +72,8 @@ private class SecretParameterPath extends ModelPath {
 
 /**
  * Holds if the function at `path`, or every method of the type at `path`,
- * must decide no branch, loop bound or index on a secret, as must the
- * workspace functions it calls. Rows live in `defaults.model.yml`.
+ * must decide no branch, loop bound, index or division on a secret, as must
+ * the workspace functions it calls. Rows live in `defaults.model.yml`.
  */
 extensible private predicate constantTimeTargets(string path);
 
@@ -444,7 +446,8 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /**
-   * Holds if `f` must decide no branch, loop bound or index on a secret.
+   * Holds if `f` must decide no branch, loop bound, index or division on a
+   * secret.
    *
    * That is a function of a constant-time crate, or one a
    * `constantTimeTargets` row reaches.
@@ -462,6 +465,9 @@ module SecretFlow<SecretPolicySig P> {
    *
    * So do the receiver of a short-circuiting adapter such as `any`, and the
    * left side of `&&` or `||`.
+   *
+   * Most CPUs divide in variable time, so an operand of an integer division
+   * or remainder counts too.
    *
    * A debug assertion is compiled out of a release build, so it decides
    * nothing there.
@@ -496,6 +502,14 @@ module SecretFlow<SecretPolicySig P> {
       or
       // `&&` and `||` decide whether their right side runs at all.
       e = any(BinaryExpr be | be.getOperatorName() = ["&&", "||"]).getLhs()
+      or
+      exists(BinaryExpr be |
+        be.getOperatorName() = ["/", "%", "/=", "%="] and
+        e = [be.getLhs(), be.getRhs()] and
+        not isFloat(e) and
+        // An overload of the workspace runs under the rule itself.
+        not isWorkspaceFile(fileOf(be.(Call).getStaticTarget()))
+      )
     )
   }
 
@@ -508,6 +522,9 @@ module SecretFlow<SecretPolicySig P> {
       f = methodOf(t, ["PartialEq", "PartialOrd", "Ord"], ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
+
+  /** Holds if `e` is a float, which divides in constant time. */
+  private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }
 
   /** Holds if `va` reads a variable that a `secretVariables` row names. */
   private predicate controlVariable(VariableAccess va) {

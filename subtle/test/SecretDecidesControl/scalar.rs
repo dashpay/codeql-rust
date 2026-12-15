@@ -62,7 +62,7 @@ impl Scalar {
 
     // Reduces with `%`, which most CPUs run in variable time.
     pub fn reduces(&self) -> u64 {
-        self.0[0] % 3329 // $ MISSING: Alert
+        self.0[0] % 3329 // $ Alert
     }
 
     // Divides by a constant through a multiply and a shift.
