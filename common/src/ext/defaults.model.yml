@@ -80,3 +80,9 @@ extensions:
       pack: dashpay/codeql-rust-common
       extensible: sourceLineContent
     data: []
+
+  # Crates whose arithmetic on secrets must run in constant time.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: constantTimeCrates
+    data: []
