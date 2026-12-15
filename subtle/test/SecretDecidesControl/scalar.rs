@@ -72,7 +72,7 @@ impl Scalar {
 
     // Stops at the first limb that passes.
     pub fn any_large(&self) -> bool {
-        self.0.iter().any(|l| *l > 7) // $ MISSING: Alert
+        self.0.iter().any(|l| *l > 7) // $ Alert
     }
 
     // Checks limbs a helper wrote into a lent buffer, stopping early.
@@ -80,7 +80,7 @@ impl Scalar {
         let mut buf = [0u64; 4];
         let out = &mut buf[..];
         unpack(&self.0, out);
-        out.iter().any(|l| *l > 9) // $ MISSING: Alert
+        out.iter().any(|l| *l > 9) // $ Alert
     }
 
     // Skips its right side depending on the secret.

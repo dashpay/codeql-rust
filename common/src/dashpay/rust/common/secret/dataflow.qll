@@ -459,6 +459,8 @@ module SecretFlow<SecretPolicySig P> {
    * That is the condition of an `if` or a `while`, the scrutinee or a guard
    * of a `match`, an index, or the bound of a `for` over a range. A secret
    * there shows in the time or the cache lines an operation takes.
+   *
+   * So does the receiver of a short-circuiting adapter such as `any`.
    */
   predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
@@ -476,6 +478,16 @@ module SecretFlow<SecretPolicySig P> {
       e = any(IndexExpr ie).getIndex()
       or
       e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
+      or
+      // A short-circuiting adapter stops at the first item that settles it.
+      exists(MethodCallExpr mc |
+        mc.getIdentifier().getText() =
+          [
+            "any", "all", "position", "rposition", "find", "find_map", "contains", "starts_with",
+            "ends_with", "take_while", "skip_while"
+          ] and
+        e = mc.getReceiver()
+      )
     )
   }
 
