@@ -16,10 +16,10 @@ jobs:
         include:
           - os: ubuntu-24.04-arm
             bundle: linux-arm64
-            lint: true
+            plan_only: false
           - os: windows-latest
             bundle: win64
-            lint: false
+            plan_only: true
 
     runs-on: ${{ matrix.os }}
 
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-          submodules: ${{ matrix.lint }}
+          submodules: ${{ !matrix.plan_only }}
 
       - name: Read pinned CodeQL version
         id: pin
@@ -63,15 +63,25 @@ jobs:
         env:
           CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
 
+      - name: Run CodeQL query validation
+        if: ${{ !matrix.plan_only }}
+        run: just test
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+
+      - name: Plan CodeQL query validation
+        if: ${{ matrix.plan_only }}
+        run: just --dry-run test
+
       - name: Run QL SAST validation
         id: lint
-        if: ${{ matrix.lint }}
+        if: ${{ !matrix.plan_only }}
         run: just lint
         env:
           CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
 
       - name: Plan QL SAST validation
-        if: ${{ !matrix.lint }}
+        if: ${{ matrix.plan_only }}
         run: just --dry-run lint
 
       # Upload clean reports too: each replaces the last in its category, which
