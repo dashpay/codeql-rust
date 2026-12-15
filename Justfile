@@ -41,6 +41,13 @@ init: (_pack-install "common/src") (_pack-install "zeroize/src") \
 _pack-install dir:
     codeql pack install {{ dir }}
 
+# Publish the packs to GitHub's container registry, library pack first
+publish: init (_pack-publish "common/src") (_pack-publish "zeroize/src") \
+    (_pack-publish "subtle/src")
+
+_pack-publish dir:
+    codeql pack publish --threads=0 {{ dir }}
+
 # Run the query tests
 test: init _test-install
     codeql test run --threads=0 {{ test_dirs }}

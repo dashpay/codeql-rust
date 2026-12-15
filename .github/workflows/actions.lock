@@ -6,6 +6,10 @@ workflows:
     '.github/workflows/conventions.yml':
         - 'actions/checkout@v7'
         - 'amannn/action-semantic-pull-request@v6'
+    '.github/workflows/release.yml':
+        - 'actions/checkout@v7'
+        - 'extractions/setup-just@v4'
+        - 'github/codeql-action@v4'
     '.github/workflows/validate.yml':
         - 'actions/checkout@v7'
         - 'extractions/setup-just@v4'
@@ -35,6 +39,6 @@ dependencies:
             - 'extractions/setup-crate@0551596312d4008a6dfbc4d3c38fa20eaef46d2d'
     'github/codeql-action@v4':
         ref: 'v4'
-        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
