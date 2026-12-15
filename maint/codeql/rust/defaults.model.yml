@@ -37,16 +37,14 @@ extensions:
       pack: dashpay/codeql-rust
       extensible: ignoreLeak
     data: []
-      # | crate     | module/struct   | method        |
-      # | --------- | --------------- | ------------- |
 
   # Variables audited by hand to stage a secret safely.
   - addsTo:
       pack: dashpay/codeql-rust
       extensible: ignoreSinks
     data: []
-      # | crate     | module/struct   | method             | local variable |
-      # | --------- | --------------- | ------------------ | -------------- |
+      # | crate::module::function | local variable |
+      # | ----------------------- | -------------- |
 
   # Types not considered secret-holding or likely to carry public data.
   - addsTo:

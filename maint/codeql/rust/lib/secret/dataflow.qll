@@ -22,13 +22,18 @@ import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
 
 /**
- * Holds if the local `local` of `function` is ignored as a sink.
+ * Holds if the local `local` of the function at `path` is ignored as a sink.
  *
- * The function is owned by `owner` in `unit`. The local was audited by hand to
- * stage its secret safely, and naming it keeps the rest of the function under
- * the rules. Rows live in `defaults.model.yml`.
+ * The local was audited by hand to stage its secret safely, and naming it
+ * keeps the rest of the function under the rules. Rows live in
+ * `defaults.model.yml`.
  */
-extensible private predicate ignoreSinks(string unit, string owner, string function, string local);
+extensible private predicate ignoreSinks(string path, string local);
+
+/** A path an `ignoreSinks` row names. */
+private class IgnoreSinkPath extends ModelPath {
+  IgnoreSinkPath() { ignoreSinks(this, _) }
+}
 
 /**
  * Holds if the type at `path` is not treated as secret.
@@ -82,8 +87,9 @@ module SecretFlow<SecretPolicySig P> {
 
   /** Holds if `v` is a local that an `ignoreSinks` row names. */
   private predicate auditedLocal(Variable v) {
-    exists(Function f | f = enclosingFunction(v.getPat()) |
-      ignoreSinks(P::unitOf(fileOf(f)), ownerName(f), nameOf(f), v.getText())
+    exists(IgnoreSinkPath p |
+      enclosingFunction(v.getPat()) = itemOf(p) and
+      ignoreSinks(p, v.getText())
     )
   }
 

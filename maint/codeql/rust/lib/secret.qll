@@ -59,23 +59,15 @@ predicate stopsEarly(Function f, string how) {
 }
 
 /**
- * Holds if leaks in `function` are ignored until fixed.
+ * Holds if leaks in the function or type at `path` are ignored until fixed.
  *
- * The function is owned by `owner` in `unit`. Other items have an empty
- * `owner` and are named by `function`. Rows live in `defaults.model.yml`.
+ * Rows live in `defaults.model.yml`.
  */
-extensible predicate ignoreLeak(string unit, string owner, string function);
+extensible predicate ignoreLeak(string path);
 
-/**
- * Gets what owns `f`.
- *
- * Model rows name a function by owner and name. A method's owner is its impl's
- * self type. A free function has no impl, so its file's stem stands in.
- */
-string ownerName(Function f) {
-  result = implSelfName(any(Impl i | f = implItem(i)))
-  or
-  not f = implItem(_) and result = fileOf(f).getStem()
+/** A path an `ignoreLeak` row names. */
+private class IgnoreLeakPath extends ModelPath {
+  IgnoreLeakPath() { ignoreLeak(this) }
 }
 
 /** Gets the function `n` sits in, looking through any closures around it. */
@@ -378,11 +370,9 @@ module Secret<SecretPolicySig P> {
    * row names.
    */
   predicate ignoreLeakAt(Locatable l) {
-    exists(Function f | f = l or f = enclosingFunction(l) |
-      ignoreLeak(P::unitOf(fileOf(f)), ownerName(f), nameOf(f))
-    )
+    exists(Function f | f = l or f = enclosingFunction(l) | f = itemOf(any(IgnoreLeakPath p)))
     or
-    ignoreLeak(P::unitOf(fileOf(l.(TypeItem))), "", nameOf(l.(TypeItem)))
+    l.(TypeItem) = itemOf(any(IgnoreLeakPath p))
   }
 
   /** Holds if `f` is covered by the rules over locals. */
