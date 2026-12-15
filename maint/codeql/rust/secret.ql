@@ -118,7 +118,7 @@ where
     Flow::variableTimeCompareEscape(e) and
     message = "secret material is compared with `==` or `!=`, which stops early"
     or
-    exists(ModelPath p | not exists(itemOf(p)) |
+    exists(ModelPath p | danglingRow(p) |
       e = modelAnchor() and message = fmt("model row `{0}` names no item", p)
     )
   ) and

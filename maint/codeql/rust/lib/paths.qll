@@ -57,3 +57,26 @@ private ItemNode aliased(ItemNode n) {
 Item itemOf(ModelPath p) {
   result = aliased(prefixItem(p, segments(p) - 1)) and not result instanceof Module
 }
+
+/** Holds if the first segment of `p` names a crate of the workspace. */
+predicate workspaceRow(ModelPath p) {
+  exists(prefixItem(p, 0).(CrateItemNode).getASourceFile().getFile().getRelativePath())
+}
+
+/**
+ * Gets what every segment of `p` but the last names, if it is in the database.
+ *
+ * A row whose parent resolves but whose own item does not names something
+ * missing from it. A row whose parent is missing names a crate or a module this
+ * database does not hold.
+ */
+ItemNode parentOfPath(ModelPath p) { result = prefixItem(p, segments(p) - 2) }
+
+/**
+ * Holds if the model row path `p` names no item of a workspace crate, though
+ * the module holding it is in the database. A row for a crate the workspace
+ * does not hold, or holds only as a dependency, names nothing here.
+ */
+predicate danglingRow(ModelPath p) {
+  not exists(itemOf(p)) and exists(parentOfPath(p)) and workspaceRow(p)
+}
