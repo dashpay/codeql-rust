@@ -1,0 +1,52 @@
+name: Release CodeQL packs
+
+on:
+  push:
+    tags:
+      - "[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04-arm
+
+    permissions:
+      contents: read
+      packages: write
+      security-events: read
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Check tag against pack versions
+        shell: bash
+        run: |
+          for f in */src/qlpack.yml; do
+            grep -qx "version: ${GITHUB_REF_NAME}" "$f" ||
+              { echo "::error file=$f::version is not ${GITHUB_REF_NAME}"; exit 1; }
+          done
+
+      - name: Read pinned CodeQL version
+        id: pin
+        shell: bash
+        run: echo "version=$(cat .codeqlversion)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up CodeQL
+        id: codeql
+        uses: github/codeql-action/init@v4
+        with:
+          languages: rust
+          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v${{ steps.pin.outputs.version }}/codeql-bundle-linux-arm64.tar.gz
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4
+
+      - name: Publish CodeQL packs
+        run: just publish
+        env:
+          CODEQL_BIN: ${{ steps.codeql.outputs.codeql-path }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
