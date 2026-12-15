@@ -120,6 +120,17 @@ module SecretFlow<SecretPolicySig P> {
     not isTestCode(f)
   }
 
+  /**
+   * Holds if `f` is covered by the constant-time rule.
+   *
+   * A crate that keeps its secrets in plain slices declares no secret type,
+   * so the rows that name its secrets decide what flows, not its types.
+   */
+  predicate controlScope(Function f) {
+    P::enforcedFile(fileOf(f)) and
+    not isTestCode(f)
+  }
+
   /** Holds if `v` is a local that an `ignoreSinks` row names. */
   private predicate auditedLocal(Variable v) {
     exists(IgnoreSinkPath p |
@@ -389,7 +400,7 @@ module SecretFlow<SecretPolicySig P> {
    * there shows in the time or the cache lines an operation takes.
    */
   predicate decidesControl(Expr e) {
-    flowScope(enclosingFunction(e)) and
+    controlScope(enclosingFunction(e)) and
     P::constantTimeFile(fileOf(e)) and
     (
       e = any(IfExpr ie).getCondition()
@@ -406,6 +417,11 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /** Holds if `va` reads a variable that a `secretVariables` row names. */
+  private predicate controlVariable(VariableAccess va) {
+    secretVariables(va.getVariable().getText()) and controlScope(enclosingFunction(va))
+  }
+
   /**
    * Tracks secret material into what decides control flow or an address.
    *
@@ -417,11 +433,11 @@ module SecretFlow<SecretPolicySig P> {
     predicate isSource(DataFlow::Node n) {
       secretRead(n.asExpr())
       or
-      secretVariable(n.asExpr())
+      controlVariable(n.asExpr())
       or
       zeroizingTyped(n.asExpr())
       or
-      modeledSecret(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
+      modeledSecret(n.asExpr()) and controlScope(enclosingFunction(n.asExpr()))
     }
 
     predicate isSink(DataFlow::Node n) {
