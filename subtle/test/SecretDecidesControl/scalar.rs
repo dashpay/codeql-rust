@@ -85,7 +85,7 @@ impl Scalar {
 
     // Skips its right side depending on the secret.
     pub fn both(&self) -> bool {
-        self.0[0] > 1 && self.0[1] > 1 // $ MISSING: Alert
+        self.0[0] > 1 && self.0[1] > 1 // $ Alert
     }
 
     // Indexes by the counter `enumerate` pairs with each limb.

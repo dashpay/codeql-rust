@@ -460,7 +460,8 @@ module SecretFlow<SecretPolicySig P> {
    * of a `match`, an index, or the bound of a `for` over a range. A secret
    * there shows in the time or the cache lines an operation takes.
    *
-   * So does the receiver of a short-circuiting adapter such as `any`.
+   * So do the receiver of a short-circuiting adapter such as `any`, and the
+   * left side of `&&` or `||`.
    *
    * A debug assertion is compiled out of a release build, so it decides
    * nothing there.
@@ -492,6 +493,9 @@ module SecretFlow<SecretPolicySig P> {
           ] and
         e = mc.getReceiver()
       )
+      or
+      // `&&` and `||` decide whether their right side runs at all.
+      e = any(BinaryExpr be | be.getOperatorName() = ["&&", "||"]).getLhs()
     )
   }
 
