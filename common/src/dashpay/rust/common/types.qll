@@ -186,6 +186,15 @@ private TypeItem inferredItemAt(AstNode n, TI::TypePath path) {
 /** Gets the type item `n` resolves to, if it resolves to a nominal type. */
 TypeItem inferredItem(AstNode n) { result = inferredItemAt(n, TI::TypePath::nil()) }
 
+/** Gets the type item `n` resolves to, or the one it borrows by a reference. */
+TypeItem borrowedItem(AstNode n) {
+  result = inferredItem(n)
+  or
+  result =
+    inferredItemAt(n,
+      TI::TypePath::singleton(TI::inferType(n).(T::RefType).getPositionalTypeParameter(0)))
+}
+
 /**
  * Holds if `n` resolves to a scalar or `()`, which have no storage worth
  * wiping.

@@ -57,6 +57,53 @@ private class IgnoredType extends ModelPath {
  */
 extensible private predicate secretVariables(string name);
 
+/**
+ * Holds if the item at `path` carries a secret: a type in each of its values,
+ * a function in what it returns. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate secretValues(string path);
+
+/** A path a `secretValues` row names. */
+private class SecretValuePath extends ModelPath {
+  SecretValuePath() { secretValues(this) }
+}
+
+/** Holds if `t` is a type a `secretValues` row names. */
+private predicate secretValueType(TypeItem t) { t = itemOf(any(SecretValuePath p)) }
+
+/**
+ * Holds if `e` is a value of a type, or a borrow of one, or the result of a
+ * call to a function or an impl of a trait function, that a `secretValues`
+ * row names.
+ *
+ * The impls of a named type build its values from nothing secret, but what
+ * they are handed is as secret as anywhere else.
+ */
+private predicate modeledSecret(Expr e) {
+  exists(TypeItem t | t = borrowedItem(e) |
+    secretValueType(t) and
+    (
+      not enclosingFunction(e) = implItem(any(Impl i | i.getSelf() = t))
+      or
+      handedIn(e)
+    )
+  )
+  or
+  exists(Function f, Function g |
+    f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
+  |
+    f = g or f.implements(g)
+  )
+}
+
+/** Holds if `e` reads `self` or a parameter of the function it is in. */
+private predicate handedIn(VariableAccess e) {
+  exists(Function f, Variable v | f = enclosingFunction(e) and v = e.getVariable() |
+    v.getSelfParam() = f.getSelfParam() or
+    v.getPat() = f.getParamList().getAParam().getPat()
+  )
+}
+
 /** Secret flow sources, sinks, barriers and steps under the policy `P`. */
 module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
@@ -368,7 +415,13 @@ module SecretFlow<SecretPolicySig P> {
    */
   module SecretControlConfig implements DataFlow::ConfigSig {
     predicate isSource(DataFlow::Node n) {
-      secretRead(n.asExpr()) or secretVariable(n.asExpr()) or zeroizingTyped(n.asExpr())
+      secretRead(n.asExpr())
+      or
+      secretVariable(n.asExpr())
+      or
+      zeroizingTyped(n.asExpr())
+      or
+      modeledSecret(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
     }
 
     predicate isSink(DataFlow::Node n) {
@@ -383,6 +436,7 @@ module SecretFlow<SecretPolicySig P> {
       exists(TypeItem t | t = inferredItem(n.asExpr()) |
         isWorkspaceFile(fileOf(t)) and
         not S::secretType(t) and
+        not secretValueType(t) and
         not wipesDirectly(t)
         or
         not isWorkspaceFile(fileOf(t)) and

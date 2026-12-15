@@ -162,3 +162,14 @@ impl Scalar {
         if self.0[1].is_zero() { 1 } else { 0 } // $ Alert
     }
 }
+
+// A nonce, secret by a row naming the function that draws it.
+pub fn draw_nonce() -> u64 {
+    7
+}
+
+// Branches on a drawn nonce.
+pub fn uses_nonce() -> u64 {
+    let k = draw_nonce();
+    if k & 1 == 1 { 1 } else { 0 } // $ Alert
+}

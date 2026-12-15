@@ -75,6 +75,12 @@ extensions:
       extensible: secretVariables
     data: []
 
+  # Types and functions whose values carry a secret, for the constant-time rule.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: secretValues
+    data: []
+
   # Source lines that hold look-out keywords, as `contrib/gen_srclines.py` writes them.
   - addsTo:
       pack: dashpay/codeql-rust-common
