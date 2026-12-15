@@ -69,6 +69,18 @@ private class SecretParameterPath extends ModelPath {
 }
 
 /**
+ * Holds if the function at `path`, or every method of the type at `path`,
+ * must decide no branch, loop bound or index on a secret, as must the
+ * workspace functions it calls. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate constantTimeTargets(string path);
+
+/** A path a `constantTimeTargets` row names. */
+private class ConstantTimeTargetPath extends ModelPath {
+  ConstantTimeTargetPath() { constantTimeTargets(this) }
+}
+
+/**
  * Holds if the item at `path` carries a secret: a type in each of its values,
  * a function in what it returns. Rows live in `defaults.model.yml`.
  */
@@ -414,6 +426,34 @@ module SecretFlow<SecretPolicySig P> {
   module Declared = DataFlow::Global<DeclaredSecretFlowConfig>;
 
   /**
+   * Holds if `f` is a function a `constantTimeTargets` row names, a method of
+   * a type one names, or a workspace function one of those calls, at any
+   * depth.
+   */
+  private predicate targetedConstantTime(Function f) {
+    exists(Item target | target = itemOf(any(ConstantTimeTargetPath p)) |
+      f = target
+      or
+      exists(Impl i | i.getSelf() = target and f = implItem(i))
+    )
+    or
+    P::enforcedFile(fileOf(f)) and
+    exists(InvocationExpr c | c.getResolvedTarget() = f |
+      targetedConstantTime(enclosingFunction(c))
+    )
+  }
+
+  /**
+   * Holds if `f` must decide no branch, loop bound or index on a secret.
+   *
+   * That is a function of a constant-time crate, or one a
+   * `constantTimeTargets` row reaches.
+   */
+  predicate constantTimeScope(Function f) {
+    P::constantTimeFile(fileOf(f)) or targetedConstantTime(f)
+  }
+
+  /**
    * Holds if `e` decides control flow or a memory address.
    *
    * That is the condition of an `if` or a `while`, the scrutinee or a guard
@@ -422,7 +462,7 @@ module SecretFlow<SecretPolicySig P> {
    */
   predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
-    P::constantTimeFile(fileOf(e)) and
+    constantTimeScope(enclosingFunction(e)) and
     (
       e = any(IfExpr ie).getCondition()
       or

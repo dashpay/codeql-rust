@@ -100,3 +100,9 @@ extensions:
       pack: dashpay/codeql-rust-common
       extensible: constantTimeCrates
     data: []
+
+  # Functions, or types whose methods, must run in constant time.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: constantTimeTargets
+    data: []
