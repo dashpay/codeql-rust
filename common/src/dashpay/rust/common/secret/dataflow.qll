@@ -58,6 +58,17 @@ private class IgnoredType extends ModelPath {
 extensible private predicate secretVariables(string name);
 
 /**
+ * Holds if the parameter `name` of the function at `path` carries a secret,
+ * for the constant-time rule. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate secretParameters(string path, string name);
+
+/** A path a `secretParameters` row names. */
+private class SecretParameterPath extends ModelPath {
+  SecretParameterPath() { secretParameters(this, _) }
+}
+
+/**
  * Holds if the item at `path` carries a secret: a type in each of its values,
  * a function in what it returns. Rows live in `defaults.model.yml`.
  */
@@ -154,6 +165,16 @@ module SecretFlow<SecretPolicySig P> {
   /** Holds if `va` reads a variable that a `secretVariables` row names. */
   private predicate secretVariable(VariableAccess va) {
     secretVariables(va.getVariable().getText()) and flowScope(enclosingFunction(va))
+  }
+
+  /** Holds if `va` reads a parameter that a `secretParameters` row names. */
+  private predicate secretParameter(VariableAccess va) {
+    controlScope(enclosingFunction(va)) and
+    exists(SecretParameterPath p, Function f |
+      f = itemOf(p) and
+      secretParameters(p, va.getVariable().getText()) and
+      va.getVariable().getPat() = f.getParamList().getAParam().getPat()
+    )
   }
 
   /**
@@ -435,6 +456,8 @@ module SecretFlow<SecretPolicySig P> {
       or
       controlVariable(n.asExpr())
       or
+      secretParameter(n.asExpr())
+      or
       zeroizingTyped(n.asExpr())
       or
       modeledSecret(n.asExpr()) and controlScope(enclosingFunction(n.asExpr()))
@@ -457,7 +480,10 @@ module SecretFlow<SecretPolicySig P> {
         or
         not isWorkspaceFile(fileOf(t)) and
         t = itemOf(any(IgnoredType p))
-      )
+      ) and
+      // A row that names the value itself outranks what its type says.
+      not controlVariable(n.asExpr()) and
+      not secretParameter(n.asExpr())
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {

@@ -75,6 +75,14 @@ extensions:
       extensible: secretVariables
     data: []
 
+  # Parameters that carry a secret, for the constant-time rule.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: secretParameters
+    data: []
+      # | crate::module::function | parameter |
+      # | ----------------------- | --------- |
+
   # Types and functions whose values carry a secret, for the constant-time rule.
   - addsTo:
       pack: dashpay/codeql-rust-common

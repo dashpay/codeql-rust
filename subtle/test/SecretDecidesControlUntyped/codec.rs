@@ -18,3 +18,21 @@ pub fn encode(ek: &[u8]) -> Result<u16, ()> {
     }
     Ok(t[0])
 }
+
+// Branches on a parameter a row names for this function alone.
+pub fn decapsulate(dk: &[u8]) -> u8 {
+    if dk[0] & 1 == 1 { 1 } else { 0 } // $ Alert
+}
+
+// A parameter of the same name in another function is public.
+pub fn checksum(dk: &[u8]) -> u8 {
+    if dk[0] & 1 == 1 { 1 } else { 0 }
+}
+
+// A plain word of the workspace, secret here by a row naming the parameter.
+pub struct Word(pub u64);
+
+// Branches on a bit of that parameter.
+pub fn check(x: Word) -> u8 {
+    if x.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
