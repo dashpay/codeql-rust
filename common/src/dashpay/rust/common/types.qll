@@ -122,6 +122,21 @@ private TI::TypePath payloadPath(TypeRepr tr) {
  */
 predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
 
+/** Holds if `t` is put in `Zeroizing`, in a signature, a field or a local. */
+predicate keptInZeroizing(TypeItem t) {
+  exists(TI::TypePath path, ZeroizingStruct wrapper |
+    exists(TypeRepr tr |
+      wrapper = spelledItem(tr, path) and
+      t = spelledItem(tr, path.append(argPath(wrapper, 0)))
+    )
+    or
+    exists(IdentPat p |
+      wrapper = inferredItemAt(p, path) and
+      t = inferredItemAt(p, path.append(argPath(wrapper, 0)))
+    )
+  )
+}
+
 /**
  * Holds if field `i` of the tuple that `tr` hands back holds bare bytes.
  *

@@ -434,6 +434,36 @@ module Secret<SecretPolicySig P> {
   }
 
   /**
+   * Holds if the formatting and comparison rules cover `t`.
+   *
+   * A type that only offers `Zeroize`, such as a general algebra container,
+   * holds public values as often as secret ones. One that erases on drop, or
+   * holds a type that does, has said that what it holds is secret.
+   */
+  predicate comparedSecret(TypeItem t) {
+    enforcedSecretType(t) and
+    (
+      heldSecret(t)
+      or
+      wipesSelf(t)
+      or
+      implementsTrait(t, "Drop")
+      or
+      holdsWiper(t)
+      or
+      // Whatever the workspace keeps in `Zeroizing` is secret to it.
+      keptInZeroizing(t)
+    )
+  }
+
+  /** Holds if `t` holds, at any depth, a type that erases itself on drop. */
+  private predicate holdsWiper(TypeItem t) {
+    exists(TypeItem i | i = mentionedItem(fieldTypeRepr(t)) |
+      i instanceof ZeroizingStruct or wipesDirectly(i) or holdsWiper(i)
+    )
+  }
+
+  /**
    * Holds if a derived `Debug` over a field written as `tr` may print a secret.
    *
    * A field is cleared only when all it holds is known to redact. A type that
@@ -579,7 +609,7 @@ module Secret<SecretPolicySig P> {
 
   /** Holds if `t` can be formatted without redacting its contents. */
   predicate unredactedSecret(TypeItem t, string cause) {
-    enforcedSecretType(t) and
+    comparedSecret(t) and
     (
       hasDerivedImpl(t, "Debug") and
       (mayPrint(fieldTypeRepr(t)) or printsOnlyScalars(t) or isBareEnum(t)) and
@@ -606,7 +636,7 @@ module Secret<SecretPolicySig P> {
 
   /** Holds if `t` can be compared in a time that depends on its contents. */
   predicate variableTimeSecretEq(TypeItem t) {
-    enforcedSecretType(t) and
+    comparedSecret(t) and
     implementsTrait(t, "PartialEq") and
     mayCompareInVariableTime(t)
   }
