@@ -1,1 +1,3 @@
+| option.rs:10:5:10:14 | TryExpr | secret material is held past a `?` that skips its wipe |
+| option.rs:19:5:19:14 | TryExpr | secret material is held past a `?` that skips its wipe |
 | staging.rs:10:5:10:14 | TryExpr | secret material is held past a `?` that skips its wipe |

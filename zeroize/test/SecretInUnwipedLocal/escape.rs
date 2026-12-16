@@ -75,7 +75,7 @@ fn prf(prk: &[u8; 32], prev: Option<&[u8; 32]>, counter: u8) -> [u8; 32] {
 // The shape of HKDF-Expand. Each block, and the last kept for chaining, stays
 // behind.
 pub fn expand(prk: &[u8; 32], okm: &mut [u8]) {
-    let mut prev: Option<[u8; 32]> = None; // $ MISSING: Alert
+    let mut prev: Option<[u8; 32]> = None; // $ Alert
     for (i, chunk) in okm.chunks_mut(32).enumerate() {
         let block = prf(prk, prev.as_ref(), i as u8); // $ Alert
         chunk.copy_from_slice(&block[..chunk.len()]);

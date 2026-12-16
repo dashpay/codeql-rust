@@ -120,10 +120,63 @@ predicate returnedLocal(Pat p) {
 /** Gets the control flow node of `n`. */
 private CfgNode cfgOf(AstNode n) { result.getAstNode() = n }
 
+/** Holds if the pattern `whole` takes over what `e` holds, or parts of it. */
+private predicate takesApart(Pat whole, Expr e) {
+  exists(LetStmt s | s.getPat() = whole and s.getInitializer() = e)
+  or
+  exists(LetExpr l | l.getPat() = whole and l.getScrutinee() = e)
+  or
+  exists(MatchExpr m | m.getMatchArmList().getAnArm().getPat() = whole and m.getScrutinee() = e)
+  or
+  exists(ForExpr f | f.getPat() = whole and f.getIterable() = e)
+}
+
+/** Holds if the `Option` that `p` binds holds a tuple with a scalar at `i`. */
+private predicate holdsScalarAt(Pat p, int i) {
+  exists(TI::TypePath tuple |
+    tuple = TI::TypePath::singleton(TI::inferType(p).getPositionalTypeParameter(0)) and
+    TI::inferType(p,
+      tuple.append(TI::TypePath::singleton(TI::inferType(p, tuple).getPositionalTypeParameter(i))))
+        .(T::DataType)
+        .getTypeItem() instanceof ScalarItem
+  )
+}
+
+/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
+private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
+  inferredItem(p) instanceof OptionEnum and
+  exists(TupleStructPat whole, IdentPat part, Expr source |
+    takesApart(whole, source) and
+    // The payload itself, or one of its parts if each that is more than a
+    // scalar is erased as well.
+    (
+      part = whole.getField(0)
+      or
+      exists(TuplePat parts, int i | parts = whole.getField(0) and part = parts.getField(i) |
+        not parts.getAField() instanceof RestPat and
+        forall(int other | exists(parts.getField(other)) and other != i |
+          holdsScalarAt(p, other) or callsOn(parts.getField(other), "zeroize")
+        )
+      )
+    ) and
+    wipe = callOn(part) and
+    wipe.getIdentifier().getText() = "zeroize"
+  |
+    source.(RefExpr).isMut() and source.(RefExpr).getExpr() = accessOf(p)
+    or
+    source.(MethodCallExpr).getIdentifier().getText() = ["as_mut", "iter_mut"] and
+    source.(MethodCallExpr).getReceiver() = accessOf(p)
+    or
+    part.isRef() and part.isMut() and source = accessOf(p)
+  )
+}
+
 /** Holds if `wipe` erases the local `p` binds by hand. */
 private predicate wipeOf(IdentPat p, MethodCallExpr wipe) {
   wipe.getIdentifier().getText() = "zeroize" and
   placeRoot(wipe.getReceiver()) = accessOf(p)
+  or
+  payloadWipe(p, wipe)
 }
 
 /**
@@ -454,6 +507,7 @@ module Secret<SecretPolicySig P> {
    */
   predicate coveredLocal(IdentPat p) {
     p = any(Variable v).getPat() and
+    not p.isRef() and
     not p = any(Function f).getParamList().getAParam().getPat() and
     not derivedFunction(enclosingFunction(p)) and
     localScope(enclosingFunction(p))
@@ -479,15 +533,42 @@ module Secret<SecretPolicySig P> {
    * `Copy` local handed to a type that erases passes a copy, so it too stays.
    */
   predicate keptLocal(Pat p) {
-    (copyTyped(p) or not movedOut(p)) and
+    (
+      copyTyped(p)
+      or
+      not (movedOut(p) or optionTaken(p))
+    ) and
     not wipedLocal(p) and
+    not payloadWipe(p, _) and
     not returnedLocal(p) and
     not (handedToWiper(accessOf(p)) and not copyTyped(p))
   }
 
   /**
-   * Gets a path into the type of `p` that only tuples lie above, or an `Option`
-   * or a `Result` inside one.
+   * Holds if the `Option` that `p` binds hands its payload on: by a method that
+   * takes it, by `?`, or to what a pattern or another local binds.
+   */
+  private predicate optionTaken(Pat p) {
+    inferredItem(p) instanceof OptionEnum and
+    exists(Expr read | read = accessOf(p) |
+      exists(MethodCallExpr mc, SelfParam sp |
+        read = mc.getReceiver() and sp = mc.getStaticTarget().getSelfParam()
+      |
+        not sp.isRef() or mc.getIdentifier().getText() = "take"
+      )
+      or
+      read = any(TryExpr t).getExpr()
+      or
+      exists(Pat whole, IdentPat part | takesApart(whole, read) and whole = part.getParentNode*() |
+        // A part that is `Copy` leaves the rest where it was.
+        not part.isRef() and not copyTyped(part) and not scalarTyped(part)
+      )
+    )
+  }
+
+  /**
+   * Gets a path into the type of `p` that only carriers lie above: an `Option`,
+   * a tuple, or a `Result` inside one.
    */
   private TI::TypePath heldPath(Pat p) {
     p = any(Variable v).getPat() and result.isEmpty()
@@ -499,11 +580,9 @@ module Secret<SecretPolicySig P> {
     |
       t instanceof T::TupleType
       or
-      not outer.isEmpty() and
-      (
-        t.(T::DataType).getTypeItem() instanceof OptionEnum or
-        t.(T::DataType).getTypeItem() instanceof ResultEnum
-      )
+      t.(T::DataType).getTypeItem() instanceof OptionEnum
+      or
+      not outer.isEmpty() and t.(T::DataType).getTypeItem() instanceof ResultEnum
     )
   }
 
