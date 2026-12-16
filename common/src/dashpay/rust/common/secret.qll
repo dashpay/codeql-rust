@@ -247,6 +247,11 @@ module Secret<SecretPolicySig P> {
       // A carrier that does not erase, such as `Option` or a tuple, leaves
       // what it carries to erase itself.
       fieldNotWiped(carriedRepr(tr))
+      or
+      // A workspace wrapper holds what its own fields hold.
+      exists(TypeItem w | w = tr.getItem() |
+        isWorkspaceFile(fileOf(w)) and fieldNotWiped(fieldTypeRepr(w))
+      )
     )
   }
 

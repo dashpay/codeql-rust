@@ -29,3 +29,22 @@ pub struct AliasedBorrow(Lent<[u8; 32]>);
 
 // Holds a target in a carrier that an alias spells out.
 pub struct InAlias(Held); // $ Alert
+
+pub struct Bytes32(pub [u8; 32]);
+
+// Holds storage in a workspace wrapper that is not itself declared.
+pub struct InWrapper(Bytes32); // $ Alert
+
+// Holds an array in a workspace type named `Vec`.
+pub struct OnFixed(fixed::Vec<32>); // $ Alert
+
+pub struct Flag(pub bool);
+
+#[derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
+pub struct Erasing([u8; 32]);
+
+// Holds a flag in a workspace wrapper beside its secret.
+pub struct Flagged {
+    pub key: Erasing,
+    pub flag: Flag,
+}
