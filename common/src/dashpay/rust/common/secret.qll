@@ -82,13 +82,6 @@ private class IgnoreLeakPath extends ModelPath {
   IgnoreLeakPath() { ignoreLeak(this) }
 }
 
-/** Gets the function `n` sits in, looking through any closures around it. */
-Function enclosingFunction(AstNode n) {
-  result = n.getEnclosingCallable()
-  or
-  result = enclosingFunction(n.getEnclosingCallable().(ClosureExpr))
-}
-
 /**
  * Holds if `f` comes from a derive.
  *
