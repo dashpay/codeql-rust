@@ -1,0 +1,8 @@
+name: testing/zeroize-checked-out-under-examples
+extractor: rust
+tests: .
+dataExtensions:
+  - "*.model.yml"
+dependencies:
+  dashpay/codeql-rust-zeroize: "*"
+  dashpay/codeql-rust-common: "*"

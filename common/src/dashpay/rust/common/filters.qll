@@ -21,9 +21,31 @@ private predicate testModuleSpan(File file, int mStart, int mEnd) {
   )
 }
 
-/** Holds if `t` is inside a test module, test file, or benchmark. */
+/**
+ * Holds if files whose path below the source root, with a leading `/`, matches
+ * `pattern` hold no shipped code. CodeQL cannot tell the workspace's layout.
+ * Rows live in `defaults.model.yml`.
+ */
+extensible predicate ignorePaths(string pattern);
+
+/**
+ * Gets the path of `f` below the source root, with a leading `/`, or its
+ * absolute path for a file outside the root.
+ */
+private string sourcePath(File f) {
+  result = "/" + f.getRelativePath()
+  or
+  not exists(f.getRelativePath()) and result = f.getAbsolutePath()
+}
+
+/** Holds if the `ignorePaths` row `pattern` names `f`. */
+predicate ignoredByRow(File f, string pattern) {
+  ignorePaths(pattern) and sourcePath(f).matches(pattern)
+}
+
+/** Holds if `t` is inside a test module, or in a file no release ships. */
 predicate isTestCode(Locatable t) {
-  fileOf(t).getAbsolutePath().matches(["%/tests/%", "%/bench/%"])
+  ignoredByRow(fileOf(t), _)
   or
   exists(File file, int mStart, int mEnd |
     testModuleSpan(file, mStart, mEnd) and

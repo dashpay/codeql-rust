@@ -38,6 +38,17 @@ extensions:
       extensible: ignoreLeak
     data: []
 
+  # Paths of code that does not ship, as `matches` patterns on the path below
+  # the source root, which starts with `/`. A module named `build` ships, so
+  # name a build script by its whole path.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: ignorePaths
+    data: []
+      # | pattern     |
+      # | ----------- |
+      # | %/benches/% |
+
   # Variables audited by hand to stage a secret safely.
   - addsTo:
       pack: dashpay/codeql-rust-common
