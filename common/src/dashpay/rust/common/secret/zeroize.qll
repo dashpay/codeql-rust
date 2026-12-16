@@ -51,6 +51,8 @@ predicate wipesSelf(TypeItem t) {
   or
   exists(Function d | d = methodOf(t, "Drop", "drop") |
     isWorkspaceFile(fileOf(d)) and callsZeroize(d)
+    or
+    callsEraseMethod(d)
   )
 }
 
@@ -119,6 +121,20 @@ extensible predicate allowEraseMethods(string path);
 /** A path an `allowEraseMethods` row names. */
 private class EraseMethod extends ModelPath {
   EraseMethod() { allowEraseMethods(this) }
+}
+
+/** Holds if `d` starts by calling an erase that a row names, on `self`. */
+private predicate callsEraseMethod(Function d) {
+  exists(Call c, VariableAccess self |
+    c = d.getFunctionBody().getStmtList().getStatement(0).(ExprStmt).getExpr()
+    or
+    d.getFunctionBody().getStmtList().getNumberOfStatements() = 0 and
+    c = d.getFunctionBody().getStmtList().getTailExpr()
+  |
+    c.getStaticTarget() = itemOf(any(EraseMethod m)) and
+    self = [c.(MethodCallExpr).getReceiver(), c.(CallExpr).getArgList().getArg(0)] and
+    self.getVariable().getSelfParam() = d.getSelfParam()
+  )
 }
 
 /** Holds if the local bound by `p`, or part of it, is wiped by hand. */
