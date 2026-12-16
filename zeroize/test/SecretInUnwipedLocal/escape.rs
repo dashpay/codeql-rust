@@ -90,8 +90,8 @@ fn hash(seed: &[u8; 32]) -> [u8; 64] {
 }
 
 fn split(wide: [u8; 64]) -> ([u8; 32], [u8; 32]) {
-    let mut a = [0u8; 32]; // $ SPURIOUS: Alert
-    let mut b = [0u8; 32]; // $ SPURIOUS: Alert
+    let mut a = [0u8; 32];
+    let mut b = [0u8; 32];
     a.copy_from_slice(&wide[..32]);
     b.copy_from_slice(&wide[32..]);
     (a, b)
@@ -123,4 +123,22 @@ pub fn schedule(key: &[u8]) {
     let mut buf = padded(key); // $ Alert
     buf.iter_mut().for_each(|b| *b ^= 0x36);
     absorb(&buf);
+}
+
+fn try_split(wide: [u8; 64]) -> Result<([u8; 32], [u8; 32]), ()> {
+    let mut a = [0u8; 32];
+    let mut b = [0u8; 32];
+    a.copy_from_slice(&wide[..32]);
+    b.copy_from_slice(&wide[32..]);
+    Ok((a, b))
+}
+
+pub fn halves(key: &Key) -> Result<([u8; 32], [u8; 32]), ()> {
+    try_split(hash(&key.0))
+}
+
+// Hands the local back in an `Option` that a tuple holds.
+pub fn maybe_tagged(key: &Key) -> (Option<[u8; 32]>, u8) {
+    let copy = key.0;
+    (Some(copy), 1)
 }

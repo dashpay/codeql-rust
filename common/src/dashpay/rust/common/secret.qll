@@ -94,21 +94,28 @@ predicate derivedFunction(Function f) {
   f = implItem(any(TypeItem t).getADeriveMacroExpansion().getItem(_).(Impl))
 }
 
+/** Holds if `f` returns `e`, in any nesting of tuples, `Some` and `Ok`. */
+private predicate handedBack(Callable f, Expr e) {
+  returnedValue(f, e)
+  or
+  exists(TupleExpr te | handedBack(f, te) and e = te.getAField())
+  or
+  exists(CallExpr c |
+    handedBack(f, c) and calledName(c) = ["Some", "Ok"] and e = c.getArgList().getAnArg()
+  )
+}
+
 /**
  * Holds if the callable binding the local `p` binds returns it bare.
  *
- * Wrapping it in `Some`, `Ok`, `CtOption` or a value built to return hands
- * the caller the same storage, so the local is not left behind.
+ * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or a value built to return
+ * hands the caller the same storage, so the local is not left behind.
  */
 predicate returnedLocal(Pat p) {
   exists(Callable f, VariableAccess va | f = p.getEnclosingCallable() and va = accessOf(p) |
-    returnedValue(f, va)
+    handedBack(f, va)
     or
-    returnedValue(f,
-      any(CallExpr c |
-        (calledName(c) = ["Some", "Ok"] or ctOptionNew(calledPath(c))) and
-        va = c.getArgList().getAnArg()
-      ))
+    returnedValue(f, any(CallExpr c | ctOptionNew(calledPath(c)) and va = c.getArgList().getAnArg()))
     or
     returnedValue(f,
       any(CallExpr c | va = c.getArgList().getAnArg() and exists(constructedWith(va))))
