@@ -14,6 +14,7 @@ import dashpay.rust.common.policy
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
+private import codeql.rust.internal.PathResolution
 
 /**
  * Holds if `f` erases something, by a method call or a path call.
@@ -91,8 +92,14 @@ predicate wipesDirectly(TypeItem t) {
   externalWiper(t)
 }
 
-/** Holds if `p` spells `Zeroizing::new`. */
-predicate zeroizingNew(Path p) { pathName(p) = "new" and pathQualifierName(p) = "Zeroizing" }
+/** Holds if `p` names `Zeroizing::new`. */
+predicate zeroizingNew(Path p) {
+  resolvePath(p).(Function).getCanonicalPath() = "<zeroize::Zeroizing>::new"
+  or
+  not exists(resolvePath(p)) and
+  pathName(p) = "new" and
+  pathQualifierName(p) = "Zeroizing"
+}
 
 /** Holds if `f` stages secret material through a wiping wrapper. */
 predicate wipesInBody(Function f) {
@@ -131,5 +138,5 @@ predicate wipedLocal(Pat p) {
  * Holds if `e` reads a local wrapped in `Zeroizing`, which declares it secret.
  */
 predicate zeroizingTyped(Expr e) {
-  e instanceof VariableAccess and nameOf(inferredItem(e)) = "Zeroizing"
+  e instanceof VariableAccess and inferredItem(e) instanceof ZeroizingStruct
 }

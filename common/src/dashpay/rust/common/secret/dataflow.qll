@@ -57,18 +57,6 @@ private class IgnoredType extends ModelPath {
  */
 extensible private predicate secretVariables(string name);
 
-/**
- * Holds if `tr` hands back owned bytes that nothing will erase.
- *
- * An `Option` or `Result` carries its payload to the caller as bare as a plain
- * return would, so the wrapper is looked through.
- */
-predicate bareCarrier(TypeRepr tr) {
-  byteContainer(tr, _)
-  or
-  typeHead(tr) = ["Option", "Result"] and bareCarrier(firstTypeArg(tr))
-}
-
 /** Secret flow sources, sinks, barriers and steps under the policy `P`. */
 module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
@@ -202,7 +190,7 @@ module SecretFlow<SecretPolicySig P> {
    */
   predicate copiedOutOfWiper(PrefixExpr e) {
     e.getOperatorName() = "*" and
-    nameOf(inferredItem(e.getExpr())) = "Zeroizing" and
+    inferredItem(e.getExpr()) instanceof ZeroizingStruct and
     flowScope(enclosingFunction(e)) and
     not scalarTyped(e) and
     exists(Expr v | v = parenthesised(e) |

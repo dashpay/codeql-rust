@@ -17,6 +17,8 @@ import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
 import codeql.rust.controlflow.ControlFlowGraph
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
+private import codeql.rust.frameworks.stdlib.Stdlib
 
 /**
  * What a codebase decides about its secrets.
@@ -40,8 +42,18 @@ signature module SecretPolicySig {
  * A `Vec` or `String` can reallocate while being filled, stranding a copy at
  * the old allocation that drop-time wiping cannot reach.
  */
-predicate growableType(TypeRepr tr) {
-  typeHead(tr) = ["Vec", "String", "VecDeque", "BTreeMap", "BTreeSet", "BinaryHeap"]
+predicate growableType(FieldTypeRepr tr) {
+  exists(TypeItem t | t = tr.getItem() |
+    t instanceof Vec
+    or
+    t instanceof StringStruct
+    or
+    t.(Addressable).getCanonicalPath() =
+      [
+        "alloc::collections::vec_deque::VecDeque", "alloc::collections::btree::map::BTreeMap",
+        "alloc::collections::btree::set::BTreeSet", "alloc::collections::binary_heap::BinaryHeap"
+      ]
+  )
 }
 
 /**
@@ -194,12 +206,12 @@ module Secret<SecretPolicySig P> {
   /**
    * Holds if a field written as `tr` may hold secret material.
    */
-  predicate fieldMayHoldSecret(TypeRepr tr) {
-    heldSecret(namedTypeItem(tr))
+  predicate fieldMayHoldSecret(FieldTypeRepr tr) {
+    heldSecret(tr.getItem())
     or
     growableType(tr)
     or
-    storageType(namedTypeItem(tr))
+    storageType(tr.getItem())
     or
     // Raw storage, an array of scalars at any depth. An array of a named type
     // is judged by its element, as a carrier.
@@ -207,8 +219,9 @@ module Secret<SecretPolicySig P> {
   }
 
   /** Holds if `tr` is an array of scalars, at any depth. */
-  private predicate rawArray(ArrayTypeRepr tr) {
-    scalarRepr(tr.getElementTypeRepr()) or rawArray(tr.getElementTypeRepr())
+  private predicate rawArray(FieldTypeRepr tr) {
+    tr.getItem() instanceof Builtins::ArrayType and
+    (carriedRepr(tr).getItem() instanceof ScalarItem or rawArray(carriedRepr(tr)))
   }
 
   /**
@@ -218,17 +231,17 @@ module Secret<SecretPolicySig P> {
    * `Zeroizing` is cleared only when everything it is built from is. A field
    * with nothing to descend into has nowhere to delegate, so it stays reported.
    */
-  predicate fieldNotWiped(TypeRepr tr) {
-    not typeHead(tr) = "Zeroizing" and
-    not wipesDirectly(namedTypeItem(tr)) and
+  predicate fieldNotWiped(FieldTypeRepr tr) {
+    not tr.getItem() instanceof ZeroizingStruct and
+    not wipesDirectly(tr.getItem()) and
     (
       fieldMayHoldSecret(tr) and
       (
-        not exists(fieldTypeRepr(namedTypeItem(tr)))
+        not exists(fieldTypeRepr(tr.getItem()))
         or
-        storageType(namedTypeItem(tr))
+        storageType(tr.getItem())
         or
-        fieldNotWiped(fieldTypeRepr(namedTypeItem(tr)))
+        fieldNotWiped(fieldTypeRepr(tr.getItem()))
       )
       or
       // A carrier that does not erase, such as `Option` or a tuple, leaves
@@ -275,9 +288,10 @@ module Secret<SecretPolicySig P> {
     e.(MethodCallExpr).getIdentifier().getText() =
       ["as_bytes", "as_ref", "as_slice", "to_bytes", "into_bytes", "as_array", "expose_secret"]
     or
-    fieldMayHoldSecret(e.(FieldExpr).getStructField().getTypeRepr())
-    or
-    fieldMayHoldSecret(e.(FieldExpr).getTupleField().getTypeRepr())
+    exists(FieldTypeRepr tr | fieldMayHoldSecret(tr) |
+      tr.spells(e.(FieldExpr).getStructField().getTypeRepr()) or
+      tr.spells(e.(FieldExpr).getTupleField().getTypeRepr())
+    )
     or
     bytesExpr(e.(RefExpr).getExpr())
     or
@@ -353,7 +367,7 @@ module Secret<SecretPolicySig P> {
       f = implItem(i) and
       not isTestCode(f) and
       not nameOf(f) = "eq" and
-      typeHead(f.getRetType().getTypeRepr()) = "bool" and
+      namedTypeItem(f.getRetType().getTypeRepr()) instanceof Builtins::Bool and
       (
         stopsEarly(f, how)
         or
@@ -436,7 +450,9 @@ module Secret<SecretPolicySig P> {
       exists(TypeItem t | t = inferredItem(p) |
         not isWorkspaceFile(fileOf(t)) and
         not wipesDirectly(t) and
-        not nameOf(t) = ["Zeroizing", "Option", "Result"] and
+        not t instanceof ZeroizingStruct and
+        not t instanceof OptionEnum and
+        not t instanceof ResultEnum and
         not scalarTyped(p)
       )
     )

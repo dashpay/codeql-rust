@@ -50,3 +50,9 @@ pub struct Carried((Redacted, u8), [Bare; 2]); // $ Alert
 
 // Not a target and holds none.
 pub struct Public([u8; 32]);
+
+pub type Lent<T> = &'static T;
+
+// Borrows a target, directly and through an alias.
+pub struct Borrows(&'static Bare); // $ Alert
+pub struct BorrowsAliased(Lent<Bare>); // $ Alert
