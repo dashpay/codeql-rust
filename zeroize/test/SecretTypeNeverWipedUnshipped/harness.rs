@@ -15,3 +15,15 @@ mod build;
 mod unlisted_tests;
 #[path = "suite/bench/key.rs"]
 mod unlisted_bench;
+
+// The body of a test module declared out of line.
+#[cfg(test)]
+#[path = "unit/keys.rs"]
+mod tests;
+
+// A file that ships, and that a test module loads as well.
+#[path = "unit/shared.rs"]
+mod shared;
+#[cfg(test)]
+#[path = "unit/shared.rs"]
+mod test;
