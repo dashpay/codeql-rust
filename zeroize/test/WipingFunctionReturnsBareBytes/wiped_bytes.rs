@@ -19,3 +19,15 @@ pub fn derive_wrapped(seed: &[u8; 32]) -> Zeroizing<[u8; 32]> {
 pub fn copy(seed: &[u8; 32]) -> [u8; 32] {
     *seed
 }
+
+fn scrub(buf: &mut [u8; 32]) {
+    buf.zeroize();
+}
+
+// Erases its scratch through a helper, then returns bare bytes.
+pub fn derive_helped(seed: &[u8; 32]) -> [u8; 32] {
+    let mut scratch = *seed;
+    let out = scratch;
+    scrub(&mut scratch);
+    out
+} // $ Alert

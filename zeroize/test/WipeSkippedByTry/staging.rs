@@ -21,3 +21,29 @@ pub fn erases_first(seed: &[u8; 32], ok: bool) -> Result<u8, ()> {
     check(ok)?;
     Ok(first)
 }
+
+fn scrub(buf: &mut [u8; 32]) {
+    buf.zeroize();
+}
+
+// The `?` leaves before a helper erases the copy.
+pub fn skips_helper(seed: &[u8; 32], ok: bool) -> Result<u8, ()> {
+    let mut buf = *seed;
+    check(ok)?; // $ Alert
+    let first = buf[0];
+    scrub(&mut buf);
+    Ok(first)
+}
+
+// Erases when the first check fails, which says nothing of the second.
+pub fn erases_one_failure(seed: &[u8; 32], ok: bool) -> Result<u8, ()> {
+    let mut buf = *seed;
+    let first = buf[0];
+    check(ok).map_err(|e| {
+        buf.zeroize();
+        e
+    })?; // $ SPURIOUS: Alert
+    check(ok)?; // $ Alert
+    buf.zeroize();
+    Ok(first)
+}

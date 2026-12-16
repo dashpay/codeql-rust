@@ -1,0 +1,76 @@
+use zeroize::Zeroize;
+
+// A secret by a model row.
+pub struct Key(pub [u8; 32]);
+
+fn scrub(buf: &mut [u8; 32]) {
+    buf.zeroize();
+}
+
+fn scrub_second(_kept: &mut [u8; 32], gone: &mut [u8; 32]) {
+    gone.zeroize();
+}
+
+fn scrub_copy(mut buf: [u8; 32]) {
+    buf.zeroize();
+}
+
+// Erased by a helper that erases all it is lent.
+pub fn scrubbed(key: &Key) -> u8 {
+    let mut copy = key.0;
+    let first = copy[0];
+    scrub(&mut copy);
+    first
+}
+
+// Erased by the helper only on some paths.
+pub fn sometimes(key: &Key, last: bool) -> u8 {
+    let mut copy = key.0; // $ Alert
+    let first = copy[0];
+    if last {
+        scrub(&mut copy);
+    }
+    first
+}
+
+// Lent to a helper that erases its other parameter.
+pub fn mismatched(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    let mut spare = [0u8; 32];
+    scrub_second(&mut copy, &mut spare);
+    copy[0]
+}
+
+// Passed by value to a helper, which erases its own copy.
+pub fn duplicated(key: &Key) -> u8 {
+    let copy = key.0; // $ Alert
+    scrub_copy(copy);
+    copy[0]
+}
+
+// Erased, and then filled again.
+pub fn refilled(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    scrub(&mut copy);
+    copy = key.0;
+    copy[0]
+}
+
+fn erase_trailing_newline(_buf: &mut [u8; 32]) {}
+
+// Lent to a helper named for erasing, which erases nothing.
+pub fn trimmed(key: &Key) -> u8 {
+    let mut copy = key.0; // $ MISSING: Alert
+    erase_trailing_newline(&mut copy);
+    copy[0]
+}
+
+async fn tick() {}
+
+// Waits before the erase, and may be dropped there.
+pub async fn awaited(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    tick().await;
+    scrub(&mut copy);
+    0
+}
