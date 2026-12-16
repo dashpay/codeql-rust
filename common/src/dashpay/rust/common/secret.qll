@@ -19,6 +19,8 @@ import rust
 import codeql.rust.controlflow.ControlFlowGraph
 private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
+private import codeql.rust.internal.typeinference.Type as T
+private import codeql.rust.internal.typeinference.TypeInference as TI
 
 /**
  * What a codebase decides about its secrets.
@@ -484,24 +486,66 @@ module Secret<SecretPolicySig P> {
   }
 
   /**
+   * Gets a path into the type of `p` that only tuples lie above, or an `Option`
+   * or a `Result` inside one.
+   */
+  private TI::TypePath heldPath(Pat p) {
+    p = any(Variable v).getPat() and result.isEmpty()
+    or
+    exists(TI::TypePath outer, T::Type t |
+      outer = heldPath(p) and
+      t = TI::inferType(p, outer) and
+      result = outer.append(TI::TypePath::singleton(t.getPositionalTypeParameter(_)))
+    |
+      t instanceof T::TupleType
+      or
+      not outer.isEmpty() and
+      (
+        t.(T::DataType).getTypeItem() instanceof OptionEnum or
+        t.(T::DataType).getTypeItem() instanceof ResultEnum
+      )
+    )
+  }
+
+  /** Holds if `i` is a dependency type that owns storage nothing erases. */
+  private predicate unerasedItem(TypeItem i) {
+    not isWorkspaceFile(fileOf(i)) and
+    not wipesDirectly(i) and
+    not i instanceof ZeroizingStruct and
+    not i instanceof OptionEnum and
+    not i instanceof ResultEnum and
+    not i instanceof ScalarItem and
+    not i instanceof Builtins::TupleType
+  }
+
+  /** Holds if what `p` holds at `path` is built from a type that erases. */
+  private predicate erasesWithin(Pat p, TI::TypePath path) {
+    path = heldPath(p) and
+    exists(TI::TypePath below, TypeItem i |
+      i = TI::inferType(p, below).(T::DataType).getTypeItem() and
+      path.isPrefixOf(below) and
+      (i instanceof ZeroizingStruct or wipesDirectly(i))
+    )
+  }
+
+  /**
    * Holds if the local bound by `p` owns storage that nothing erases.
    *
-   * That is an array, or a dependency type not known to erase itself, `Vec`
-   * included. `Zeroizing`, `Option` and `Result` answer for their contents. A
-   * scalar has nothing worth erasing, and a borrow owns nothing.
+   * A carrier erases nothing itself and answers for each part of what it
+   * holds. A part that inference gives no type may be anything.
    */
   predicate neverWipes(Pat p) {
-    not borrowTyped(p) and
-    (
-      arrayTyped(p)
+    not borrowTyped(p) and unerasedItem(inferredItem(p))
+    or
+    exists(TI::TypePath path | path = heldPath(p) and not path.isEmpty() |
+      not exists(TI::inferType(p, path))
       or
-      exists(TypeItem t | t = inferredItem(p) |
-        not isWorkspaceFile(fileOf(t)) and
-        not wipesDirectly(t) and
-        not t instanceof ZeroizingStruct and
-        not t instanceof OptionEnum and
-        not t instanceof ResultEnum and
-        not scalarTyped(p)
+      exists(T::Type t | t = TI::inferType(p, path) and not erasesWithin(p, path) |
+        unerasedItem(t.(T::DataType).getTypeItem()) and
+        not t instanceof T::RefType and
+        not t instanceof T::PtrType
+        or
+        not t instanceof T::DataType
       )
     )
   }
