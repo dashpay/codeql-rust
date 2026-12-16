@@ -7,7 +7,7 @@ pub struct Derived([u8; 32]); // $ Alert
 
 // Derives `PartialEq` over a field that compares in constant time.
 #[derive(PartialEq, Zeroize, ZeroizeOnDrop)]
-pub struct HoldsConstant(Constant); // $ SPURIOUS: Alert
+pub struct HoldsConstant(Constant);
 
 fn fixed_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -15,7 +15,7 @@ fn fixed_time_eq(a: &[u8], b: &[u8]) -> bool {
 
 // Compares through a crate's own constant-time helper.
 #[derive(Zeroize, ZeroizeOnDrop)]
-pub struct Fixed([u8; 32]); // $ SPURIOUS: Alert
+pub struct Fixed([u8; 32]);
 
 impl PartialEq for Fixed {
     fn eq(&self, other: &Self) -> bool {
@@ -33,7 +33,7 @@ fn compare_const(a: &[u8; 32], b: &[u8; 32]) -> bool {
 
 // Compares through a crate's own helper that folds and reads back volatile.
 #[derive(Zeroize, ZeroizeOnDrop)]
-pub struct Volatile([u8; 32]); // $ SPURIOUS: Alert
+pub struct Volatile([u8; 32]);
 
 impl PartialEq for Volatile {
     fn eq(&self, other: &Self) -> bool {
@@ -62,3 +62,14 @@ impl PartialEq for OrderedOnly {
 }
 
 impl Eq for OrderedOnly {}
+
+// Hints the optimiser, then compares bytes with `==`.
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct Hinted([u8; 32]); // $ Alert
+
+impl PartialEq for Hinted {
+    fn eq(&self, other: &Self) -> bool {
+        core::hint::black_box(0u8);
+        self.0 == other.0
+    }
+}

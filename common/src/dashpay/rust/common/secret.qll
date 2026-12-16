@@ -11,6 +11,7 @@
 import dashpay.rust.common.ast
 import dashpay.rust.common.filters
 import dashpay.rust.common.places
+import dashpay.rust.common.secret.constant_time
 import dashpay.rust.common.secret.subtle
 import dashpay.rust.common.secret.zeroize
 import dashpay.rust.common.traits
@@ -461,7 +462,7 @@ module Secret<SecretPolicySig P> {
   predicate variableTimeSecretEq(TypeItem t) {
     enforcedSecretType(t) and
     implementsTrait(t, "PartialEq") and
-    not constantTimeEq(t)
+    mayCompareInVariableTime(t)
   }
 
   /**
