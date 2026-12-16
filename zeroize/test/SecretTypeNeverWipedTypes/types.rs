@@ -48,3 +48,20 @@ pub struct Flagged {
     pub key: Erasing,
     pub flag: Flag,
 }
+
+// Its only field is a scalar.
+pub struct ScalarOnly(u128); // $ Alert
+
+// Its limbs are scalars, two of them in a carrier.
+pub struct ScalarLimbs {
+    pub low: u64,
+    pub high: Option<(u64, u64)>,
+} // $ Alert
+
+// Holds scalars beside a secret that erases itself.
+pub struct Labelled<T> {
+    pub key: Erasing,
+    pub id: u32,
+    pub expiry: Option<u64>,
+    pub tag: core::marker::PhantomData<T>,
+}

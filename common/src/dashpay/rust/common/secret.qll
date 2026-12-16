@@ -218,6 +218,56 @@ module Secret<SecretPolicySig P> {
     rawArray(tr)
   }
 
+  /**
+   * Holds if a field written as `tr` holds more than scalars.
+   *
+   * A carrier, a borrow or a workspace wrapper adds nothing of its own, so each
+   * is judged by what it holds.
+   */
+  private predicate holdsMoreThanScalars(FieldTypeRepr tr) {
+    tr.getItem() instanceof Builtins::ArrayType
+    or
+    tr.getItem() instanceof Builtins::SliceType
+    or
+    growableType(tr)
+    or
+    storageType(tr.getItem())
+    or
+    holdsMoreThanScalars([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)])
+    or
+    not exists([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)]) and
+    not tr.getItem() instanceof ScalarItem and
+    not holdsNothing(tr) and
+    not isWorkspaceFile(fileOf(tr.getItem()))
+  }
+
+  /** Gets the type of a field of the workspace type that `tr` names. */
+  private FieldTypeRepr wrappedRepr(FieldTypeRepr tr) {
+    exists(TypeItem w | w = tr.getItem() and isWorkspaceFile(fileOf(w)) | result = fieldTypeRepr(w))
+  }
+
+  /** Holds if `tr` owns a scalar that nothing on the way to it erases. */
+  private predicate ownsUnerasedScalar(FieldTypeRepr tr) {
+    not tr.getItem() instanceof ZeroizingStruct and
+    not wipesDirectly(tr.getItem()) and
+    (
+      tr.getItem() instanceof ScalarItem
+      or
+      ownsUnerasedScalar([carriedRepr(tr), wrappedRepr(tr)])
+    )
+  }
+
+  /**
+   * Holds if `t` holds scalars and nothing else.
+   *
+   * A scalar beside other storage is a flag or a length. Alone, it is what
+   * makes `t` secret, such as a key kept in a `u128`.
+   */
+  predicate scalarsOnly(TypeItem t) {
+    exists(fieldTypeRepr(t)) and
+    not holdsMoreThanScalars(fieldTypeRepr(t))
+  }
+
   /** Holds if `tr` is an array of scalars, at any depth. */
   private predicate rawArray(FieldTypeRepr tr) {
     tr.getItem() instanceof Builtins::ArrayType and
@@ -263,7 +313,8 @@ module Secret<SecretPolicySig P> {
    */
   predicate fieldsWipe(TypeItem t) {
     exists(fieldTypeRepr(t)) and
-    not fieldNotWiped(fieldTypeRepr(t))
+    not fieldNotWiped(fieldTypeRepr(t)) and
+    not (scalarsOnly(t) and ownsUnerasedScalar(fieldTypeRepr(t)))
   }
 
   /**

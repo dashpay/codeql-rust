@@ -8,6 +8,7 @@
 
 import dashpay.rust.common.files
 import rust
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.internal.typeinference.Type as T
 private import codeql.rust.internal.typeinference.TypeInference as TI
 private import codeql.rust.internal.typeinference.TypeMention
@@ -124,9 +125,15 @@ TypeItem mentionedItem(FieldTypeRepr tr) {
   result = mentionedItem([carriedRepr(tr), borrowedRepr(tr)])
 }
 
-/** Holds if `tr` is a `PhantomData`, which holds no value of its argument. */
-private predicate phantom(TypeRepr tr) {
-  namedTypeItem(tr).(Addressable).getCanonicalPath() = "core::marker::PhantomData"
+/**
+ * Holds if `tr` is a `()`, a `PhantomData`, or the allocator or the hasher that
+ * a container takes by default.
+ */
+predicate holdsNothing(FieldTypeRepr tr) {
+  tr.getItem() instanceof Builtins::TupleType and not exists(tr.getAnArgument())
+  or
+  tr.getItem().(Addressable).getCanonicalPath() =
+    ["core::marker::PhantomData", "alloc::alloc::Global", "std::hash::random::RandomState"]
 }
 
 /** Gets the type item `tr` names, resolved through the type layer. */
