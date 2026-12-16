@@ -47,3 +47,14 @@ pub fn erases_one_failure(seed: &[u8; 32], ok: bool) -> Result<u8, ()> {
     buf.zeroize();
     Ok(first)
 }
+
+// The `?` leaves before a loop erases the copy.
+pub fn skips_loop(seed: &[u8; 32], ok: bool) -> Result<u8, ()> {
+    let mut buf = *seed;
+    check(ok)?; // $ Alert
+    let first = buf[0];
+    for byte in buf.iter_mut() {
+        byte.zeroize();
+    }
+    Ok(first)
+}

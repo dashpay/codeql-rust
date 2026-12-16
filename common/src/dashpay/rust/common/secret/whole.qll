@@ -74,6 +74,11 @@ private Expr stepOf(StmtList list, int i) {
   i = list.getNumberOfStatements() and result = unwrapped(list.getTailExpr())
 }
 
+/** Holds if the pattern `p` binds `v` to the value itself, not to a copy. */
+private predicate bindsItem(Pat p, Variable v) {
+  v.getPat() = p and not p.(IdentPat).isMut() and not p.(IdentPat).isRef()
+}
+
 /**
  * Holds if `place` is an array, or a `Box` of one, whose items are all of it.
  *
@@ -116,6 +121,73 @@ predicate erasesWhole(Expr e, Expr place) {
     if e.(Call).getStaticTarget().hasSelfParam()
     then lendsWhole(e.(CallExpr).getArgList().getArg(i + 1), place)
     else lendsWhole(e.(CallExpr).getArgList().getArg(i), place)
+  )
+  or
+  exists(ForExpr loop, Variable item, VariableAccess read |
+    loop = e and
+    bindsItem(loop.getPat(), item) and
+    walksWhole(loop.getIterable(), place) and
+    erasesItem(unwrapped(loop.getLoopBody()), read) and
+    read = item.getAnAccess()
+  )
+  or
+  exists(MethodCallExpr each |
+    each = e and
+    callsForEach(each) and
+    walksWhole(each.getReceiver(), place)
+  |
+    exists(ClosureExpr closure, Variable item, VariableAccess read |
+      closure = each.getArgList().getArg(0) and
+      bindsItem(closure.getParamList().getParam(0).getPat(), item) and
+      erasesItem(unwrapped(closure.getClosureBody()), read) and
+      read = item.getAnAccess()
+    )
+  )
+}
+
+/** Holds if `e` erases the whole of `item`, which a loop binds. */
+private predicate erasesItem(Expr e, VariableAccess item) {
+  erasesWhole(e, item) and
+  // An inner loop covers an item only if that is an array in turn.
+  (
+    walksWhole([e.(ForExpr).getIterable(), e.(MethodCallExpr).getReceiver()], item)
+    implies
+    lendsArray(item)
+  )
+}
+
+/**
+ * Holds if `mc` calls the `for_each` of the standard library.
+ *
+ * Inference may miss the target, or take it for that one when the workspace
+ * has another of the name.
+ */
+private predicate callsForEach(MethodCallExpr mc) {
+  mc.getIdentifier().getText() = "for_each" and
+  not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = "for_each") and
+  forall(Function f | f = mc.getStaticTarget() |
+    f.getCanonicalPath().regexpMatch("<?(core|alloc|std)::.*")
+  )
+}
+
+/** Holds if `e` is an array, or a borrow of one. */
+private predicate lendsArray(Expr e) {
+  arrayTyped(e)
+  or
+  exists(T::RefType t | t = TI::inferType(e) |
+    TI::inferType(e, TI::TypePath::singleton(t.getPositionalTypeParameter(0))) instanceof
+      T::ArrayType
+  )
+}
+
+/** Holds if `e` walks every item of `place`, lending each for writing. */
+private predicate walksWhole(Expr e, Expr place) {
+  e.(RefExpr).isMut() and lendsWhole(e, place)
+  or
+  exists(MethodCallExpr mc | mc = e and mc.getIdentifier().getText() = "iter_mut" |
+    not isWorkspaceFile(fileOf(mc.getStaticTarget())) and
+    not exists(mc.getArgList().getArg(0)) and
+    lendsWhole(mc.getReceiver(), place)
   )
 }
 

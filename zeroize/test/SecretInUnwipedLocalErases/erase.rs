@@ -74,3 +74,20 @@ pub async fn awaited(key: &Key) -> u8 {
     scrub(&mut copy);
     0
 }
+
+// Erased byte by byte.
+pub fn walked(key: &Key) -> u8 {
+    let mut copy = key.0;
+    let first = copy[0];
+    for byte in copy.iter_mut() {
+        byte.zeroize();
+    }
+    first
+}
+
+// Copied off a mutable view, and the copy is erased.
+pub fn collected(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    copy.as_mut_slice().to_vec().zeroize();
+    copy[0]
+}
