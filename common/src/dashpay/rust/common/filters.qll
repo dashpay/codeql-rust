@@ -3,27 +3,11 @@
  * SPDX-License-Identifier: MIT
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
- * @description Common predicates for filtering types by context.
+ * @description Common predicates for telling code that does not ship.
  */
 
 import dashpay.rust.common.ast
 import rust
-
-/** Materialises function spans per file for containment checks. */
-pragma[nomagic]
-private predicate functionSpan(File file, int fStart, int fEnd) {
-  exists(Function f | file = fileOf(f) and fStart = startLine(f) and fEnd = endLine(f))
-}
-
-/** Holds if `t` is defined inside a function body rather than at module level. */
-private predicate isLocalType(TypeItem t) {
-  exists(File file, int fStart, int fEnd |
-    functionSpan(file, fStart, fEnd) and
-    file = fileOf(t) and
-    startLine(t) > fStart and
-    endLine(t) <= fEnd
-  )
-}
 
 /** Materialises test module spans per file. */
 pragma[nomagic]
@@ -47,17 +31,4 @@ predicate isTestCode(Locatable t) {
     startLine(t) > mStart and
     endLine(t) <= mEnd
   )
-}
-
-/** Holds if `t` is defined in a build script. */
-private predicate isBuildScript(TypeItem t) { fileOf(t).getAbsolutePath().matches("%/build.rs") }
-
-/** Holds if `t` is a source type eligible for any check. */
-predicate isSourceType(TypeItem t) {
-  (t instanceof Struct or t instanceof Enum or t instanceof Union) and
-  fileOf(t).fromSource() and
-  not isBuildScript(t) and
-  not isLocalType(t) and
-  not isMacroGenerated(t) and
-  not isTestCode(t)
 }

@@ -175,9 +175,8 @@ module Secret<SecretPolicySig P> {
   /**
    * Holds if `t` is a secret-bearing type.
    *
-   * This keeps macro-generated items, which `isSourceType` drops. A macro can
-   * mint secret bags wholesale, and dropping them would leave those types
-   * unchecked.
+   * This keeps macro-generated items. A macro can mint secret bags wholesale,
+   * and dropping them would leave those types unchecked.
    */
   predicate secretType(TypeItem t) {
     (heldSecret(t) or declaresErase(t)) and
