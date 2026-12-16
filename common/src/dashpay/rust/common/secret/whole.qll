@@ -46,6 +46,13 @@ predicate underCfg(AstNode n) {
   exists(Module m | fileImport(m, any(SourceFile s | s.getFile() = fileOf(n))) | underCfg(m))
 }
 
+/** Holds if `e` is a zero, or an array of them. */
+private predicate zeroValue(Expr e) {
+  e.(LiteralExpr).getTextValue().regexpMatch("(0[0_]*|0[xbo][0_]+)(_?[iu](8|16|32|64|128|size))?")
+  or
+  zeroValue([e.(ArrayRepeatExpr).getRepeatOperand(), e.(ParenExpr).getExpr()])
+}
+
 /** Gets what `e` is, or what it wraps as the only thing in a block. */
 private Expr unwrapped(Expr e) {
   result = e and not e instanceof BlockExpr
@@ -114,6 +121,10 @@ predicate erasesWhole(Expr e, Expr place) {
   callsErase(e) and
   lendsWhole([e.(MethodCallExpr).getReceiver(), e.(CallExpr).getArgList().getArg(0)], place)
   or
+  e.(Call).getStaticTarget().getCanonicalPath() = "core::ptr::write_volatile" and
+  zeroValue(e.(CallExpr).getArgList().getArg(1)) and
+  writesWhole(e.(CallExpr).getArgList().getArg(0), place)
+  or
   exists(int i | erasesParam(e.(Call).getStaticTarget(), i) |
     lendsWhole(e.(MethodCallExpr).getArgList().getArg(i), place)
     or
@@ -142,6 +153,29 @@ predicate erasesWhole(Expr e, Expr place) {
       erasesItem(unwrapped(closure.getClosureBody()), read) and
       read = item.getAnAccess()
     )
+  )
+}
+
+/**
+ * Holds if a write through `e` covers the whole of `place`.
+ *
+ * A pointer may have a smaller type than the place it leads into, so only a
+ * borrow, whose type is that of the place, will do.
+ */
+private predicate writesWhole(Expr e, Expr place) {
+  e.(RefExpr).isMut() and lendsWhole(e, place)
+  or
+  e = place and lendsParamOrItem(e)
+}
+
+/** Holds if `e` reads a variable that is itself a `&mut` borrow. */
+private predicate lendsParamOrItem(VariableAccess e) {
+  exists(Param p | p.getPat() = e.getVariable().getPat() | p.getTypeRepr().(RefTypeRepr).isMut())
+  or
+  exists(ForExpr loop | loop.getPat() = e.getVariable().getPat())
+  or
+  exists(ClosureExpr closure |
+    closure.getParamList().getParam(0).getPat() = e.getVariable().getPat()
   )
 }
 

@@ -91,3 +91,18 @@ pub fn collected(key: &Key) -> u8 {
     copy.as_mut_slice().to_vec().zeroize();
     copy[0]
 }
+
+// Overwritten with zeroes by one volatile write.
+pub fn overwritten(key: &Key) -> u8 {
+    let mut copy = key.0;
+    let first = copy[0];
+    unsafe { core::ptr::write_volatile(&mut copy, [0u8; 32]) };
+    first
+}
+
+// Overwritten in its first byte alone.
+pub fn nicked(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    unsafe { core::ptr::write_volatile(copy.as_mut_ptr(), 0) };
+    copy[1]
+}
