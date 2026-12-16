@@ -20,6 +20,12 @@ extensions:
       extensible: allowEraseMethods
     data: []
 
+  # Dependency types whose `eq` runs in constant time.
+  - addsTo:
+      pack: dashpay/codeql-rust-common
+      extensible: constantTimeTypes
+    data: []
+
   # Dependency types that erase themselves on drop.
   - addsTo:
       pack: dashpay/codeql-rust-common

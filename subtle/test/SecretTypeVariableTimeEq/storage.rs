@@ -20,9 +20,13 @@ pub enum InEnum {
     Long([u8; 32]),
 } // $ Alert
 
-// Holds a dependency's array, whose `eq` is not seen.
+// Holds a dependency type that no row clears.
 #[derive(PartialEq)]
 pub struct InHybrid(hybrid_array::Array<u8, hybrid_array::sizes::U32>); // $ Alert
+
+// Holds a dependency type that a row clears.
+#[derive(PartialEq)]
+pub struct InUint(crypto_bigint::U256);
 
 #[derive(PartialEq)]
 pub struct Generic<T>(T);

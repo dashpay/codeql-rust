@@ -8,6 +8,7 @@
  */
 
 import dashpay.rust.common.ast
+import dashpay.rust.common.paths
 import dashpay.rust.common.secret.subtle
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
@@ -17,6 +18,19 @@ private import codeql.rust.internal.PathResolution
 private import codeql.rust.internal.typeinference.Type as T
 private import codeql.rust.internal.typeinference.TypeInference as TI
 private import codeql.rust.internal.typeinference.TypeMention
+
+/**
+ * Holds if the `eq` of the dependency type at `path` runs in constant time.
+ *
+ * The extractor leaves dependency bodies out. Rows live in
+ * `defaults.model.yml`.
+ */
+extensible predicate constantTimeTypes(string path);
+
+/** A path a `constantTimeTypes` row names. */
+private class ConstantTimeType extends ModelPath {
+  ConstantTimeType() { constantTimeTypes(this) }
+}
 
 /**
  * Holds if `mc` calls the method `name` of the standard library.
@@ -397,7 +411,8 @@ private predicate mayStopIn(FieldTypeRepr tr) {
     else (
       isWorkspaceFile(fileOf(i)) and mayCompareInVariableTime(i)
       or
-      not isWorkspaceFile(fileOf(i))
+      not isWorkspaceFile(fileOf(i)) and
+      not i = itemOf(any(ConstantTimeType p))
     )
   )
 }
