@@ -14,7 +14,7 @@ pub struct Unprinted([u8; 32]); // $ Alert
 
 // Derives `Debug` over a field that redacts, which prints nothing.
 #[derive(Debug, Zeroize, ZeroizeOnDrop)]
-pub struct Forwarding(Redacted); // $ SPURIOUS: Alert
+pub struct Forwarding(Redacted);
 
 // Offers only `Zeroize`, a container for public and secret values alike, so
 // only the erase rules cover it.
