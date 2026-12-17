@@ -28,7 +28,7 @@ pub fn wrapped(key: &Key) -> u8 {
 
 // A consuming iterator drops the copy without erasing it.
 pub fn summed(key: &Key) -> u32 {
-    let copy: Vec<u8> = key.0.to_vec(); // $ MISSING: Alert
+    let copy: Vec<u8> = key.0.to_vec(); // $ Alert
     copy.into_iter().map(u32::from).sum()
 }
 
