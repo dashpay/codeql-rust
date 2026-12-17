@@ -38,7 +38,7 @@ mod test {
 
     // Test code, whatever its module is named.
     pub fn leaks(key: &Key) -> u8 {
-        let copy = key.0; // $ SPURIOUS: Alert
+        let copy = key.0;
         copy[0]
     }
 }
