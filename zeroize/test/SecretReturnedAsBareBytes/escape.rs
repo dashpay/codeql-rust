@@ -41,3 +41,22 @@ pub fn tweaked(tweak: &[u8; 32]) -> [u8; 32] {
 pub fn filled(seed: u8) -> [u8; 32] {
     [seed; 32]
 }
+
+pub type Seed = [u8; 32];
+
+// Returns the key as bare bytes behind an alias.
+pub fn to_seed(key: &Key) -> Seed {
+    key.0 // $ Alert
+}
+
+pub type Fallible<T> = Result<T, ()>;
+
+// Returns the key as bare bytes through an alias that takes the payload.
+pub fn try_bytes(key: &Key) -> Fallible<[u8; 32]> {
+    Ok(key.0) // $ Alert
+}
+
+// The same, through an alias of the standard library.
+pub fn io_bytes(key: &Key) -> std::io::Result<[u8; 32]> {
+    Ok(key.0) // $ Alert
+}

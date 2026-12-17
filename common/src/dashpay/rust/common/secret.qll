@@ -17,6 +17,8 @@ import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
 import codeql.rust.controlflow.ControlFlowGraph
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
+private import codeql.rust.frameworks.stdlib.Stdlib
 
 /**
  * What a codebase decides about its secrets.
@@ -40,8 +42,18 @@ signature module SecretPolicySig {
  * A `Vec` or `String` can reallocate while being filled, stranding a copy at
  * the old allocation that drop-time wiping cannot reach.
  */
-predicate growableType(TypeRepr tr) {
-  typeHead(tr) = ["Vec", "String", "VecDeque", "BTreeMap", "BTreeSet", "BinaryHeap"]
+predicate growableType(FieldTypeRepr tr) {
+  exists(TypeItem t | t = tr.getItem() |
+    t instanceof Vec
+    or
+    t instanceof StringStruct
+    or
+    t.(Addressable).getCanonicalPath() =
+      [
+        "alloc::collections::vec_deque::VecDeque", "alloc::collections::btree::map::BTreeMap",
+        "alloc::collections::btree::set::BTreeSet", "alloc::collections::binary_heap::BinaryHeap"
+      ]
+  )
 }
 
 /**
@@ -68,13 +80,6 @@ extensible predicate ignoreLeak(string path);
 /** A path an `ignoreLeak` row names. */
 private class IgnoreLeakPath extends ModelPath {
   IgnoreLeakPath() { ignoreLeak(this) }
-}
-
-/** Gets the function `n` sits in, looking through any closures around it. */
-Function enclosingFunction(AstNode n) {
-  result = n.getEnclosingCallable()
-  or
-  result = enclosingFunction(n.getEnclosingCallable().(ClosureExpr))
 }
 
 /**
@@ -193,21 +198,72 @@ module Secret<SecretPolicySig P> {
   /**
    * Holds if a field written as `tr` may hold secret material.
    */
-  predicate fieldMayHoldSecret(TypeRepr tr) {
-    heldSecret(namedTypeItem(tr))
+  predicate fieldMayHoldSecret(FieldTypeRepr tr) {
+    heldSecret(tr.getItem())
     or
     growableType(tr)
     or
-    storageType(namedTypeItem(tr))
+    storageType(tr.getItem())
     or
     // Raw storage, an array of scalars at any depth. An array of a named type
     // is judged by its element, as a carrier.
     rawArray(tr)
   }
 
+  /**
+   * Holds if a field written as `tr` holds more than scalars.
+   *
+   * A carrier, a borrow or a workspace wrapper adds nothing of its own, so each
+   * is judged by what it holds.
+   */
+  private predicate holdsMoreThanScalars(FieldTypeRepr tr) {
+    tr.getItem() instanceof Builtins::ArrayType
+    or
+    tr.getItem() instanceof Builtins::SliceType
+    or
+    growableType(tr)
+    or
+    storageType(tr.getItem())
+    or
+    holdsMoreThanScalars([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)])
+    or
+    not exists([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)]) and
+    not tr.getItem() instanceof ScalarItem and
+    not holdsNothing(tr) and
+    not isWorkspaceFile(fileOf(tr.getItem()))
+  }
+
+  /** Gets the type of a field of the workspace type that `tr` names. */
+  private FieldTypeRepr wrappedRepr(FieldTypeRepr tr) {
+    exists(TypeItem w | w = tr.getItem() and isWorkspaceFile(fileOf(w)) | result = fieldTypeRepr(w))
+  }
+
+  /** Holds if `tr` owns a scalar that nothing on the way to it erases. */
+  private predicate ownsUnerasedScalar(FieldTypeRepr tr) {
+    not tr.getItem() instanceof ZeroizingStruct and
+    not wipesDirectly(tr.getItem()) and
+    (
+      tr.getItem() instanceof ScalarItem
+      or
+      ownsUnerasedScalar([carriedRepr(tr), wrappedRepr(tr)])
+    )
+  }
+
+  /**
+   * Holds if `t` holds scalars and nothing else.
+   *
+   * A scalar beside other storage is a flag or a length. Alone, it is what
+   * makes `t` secret, such as a key kept in a `u128`.
+   */
+  predicate scalarsOnly(TypeItem t) {
+    exists(fieldTypeRepr(t)) and
+    not holdsMoreThanScalars(fieldTypeRepr(t))
+  }
+
   /** Holds if `tr` is an array of scalars, at any depth. */
-  private predicate rawArray(ArrayTypeRepr tr) {
-    scalarRepr(tr.getElementTypeRepr()) or rawArray(tr.getElementTypeRepr())
+  private predicate rawArray(FieldTypeRepr tr) {
+    tr.getItem() instanceof Builtins::ArrayType and
+    (carriedRepr(tr).getItem() instanceof ScalarItem or rawArray(carriedRepr(tr)))
   }
 
   /**
@@ -217,22 +273,27 @@ module Secret<SecretPolicySig P> {
    * `Zeroizing` is cleared only when everything it is built from is. A field
    * with nothing to descend into has nowhere to delegate, so it stays reported.
    */
-  predicate fieldNotWiped(TypeRepr tr) {
-    not typeHead(tr) = "Zeroizing" and
-    not wipesDirectly(namedTypeItem(tr)) and
+  predicate fieldNotWiped(FieldTypeRepr tr) {
+    not tr.getItem() instanceof ZeroizingStruct and
+    not wipesDirectly(tr.getItem()) and
     (
       fieldMayHoldSecret(tr) and
       (
-        not exists(fieldTypeRepr(namedTypeItem(tr)))
+        not exists(fieldTypeRepr(tr.getItem()))
         or
-        storageType(namedTypeItem(tr))
+        storageType(tr.getItem())
         or
-        fieldNotWiped(fieldTypeRepr(namedTypeItem(tr)))
+        fieldNotWiped(fieldTypeRepr(tr.getItem()))
       )
       or
       // A carrier that does not erase, such as `Option` or a tuple, leaves
       // what it carries to erase itself.
       fieldNotWiped(carriedRepr(tr))
+      or
+      // A workspace wrapper holds what its own fields hold.
+      exists(TypeItem w | w = tr.getItem() |
+        isWorkspaceFile(fileOf(w)) and fieldNotWiped(fieldTypeRepr(w))
+      )
     )
   }
 
@@ -244,7 +305,8 @@ module Secret<SecretPolicySig P> {
    */
   predicate fieldsWipe(TypeItem t) {
     exists(fieldTypeRepr(t)) and
-    not fieldNotWiped(fieldTypeRepr(t))
+    not fieldNotWiped(fieldTypeRepr(t)) and
+    not (scalarsOnly(t) and ownsUnerasedScalar(fieldTypeRepr(t)))
   }
 
   /**
@@ -274,9 +336,10 @@ module Secret<SecretPolicySig P> {
     e.(MethodCallExpr).getIdentifier().getText() =
       ["as_bytes", "as_ref", "as_slice", "to_bytes", "into_bytes", "as_array", "expose_secret"]
     or
-    fieldMayHoldSecret(e.(FieldExpr).getStructField().getTypeRepr())
-    or
-    fieldMayHoldSecret(e.(FieldExpr).getTupleField().getTypeRepr())
+    exists(FieldTypeRepr tr | fieldMayHoldSecret(tr) |
+      tr.spells(e.(FieldExpr).getStructField().getTypeRepr()) or
+      tr.spells(e.(FieldExpr).getTupleField().getTypeRepr())
+    )
     or
     bytesExpr(e.(RefExpr).getExpr())
     or
@@ -352,7 +415,7 @@ module Secret<SecretPolicySig P> {
       f = implItem(i) and
       not isTestCode(f) and
       not nameOf(f) = "eq" and
-      typeHead(f.getRetType().getTypeRepr()) = "bool" and
+      namedTypeItem(f.getRetType().getTypeRepr()) instanceof Builtins::Bool and
       (
         stopsEarly(f, how)
         or
@@ -435,7 +498,9 @@ module Secret<SecretPolicySig P> {
       exists(TypeItem t | t = inferredItem(p) |
         not isWorkspaceFile(fileOf(t)) and
         not wipesDirectly(t) and
-        not nameOf(t) = ["Zeroizing", "Option", "Result"] and
+        not t instanceof ZeroizingStruct and
+        not t instanceof OptionEnum and
+        not t instanceof ResultEnum and
         not scalarTyped(p)
       )
     )

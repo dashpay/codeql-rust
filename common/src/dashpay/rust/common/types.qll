@@ -13,23 +13,28 @@ import dashpay.rust.common.policy
 import rust
 private import codeql.rust.internal.typeinference.Type as T
 private import codeql.rust.internal.typeinference.TypeInference as TI
+private import codeql.rust.internal.typeinference.TypeMention
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
+private import codeql.rust.frameworks.stdlib.Stdlib
 
-/** Gets the name of an integer primitive, `bool` or `char`. */
-string scalarName() {
-  result =
-    [
-      "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
-      "bool", "char"
-    ]
+/** A primitive integer, `bool` or `char`. */
+class ScalarItem extends Builtins::BuiltinType {
+  ScalarItem() {
+    this instanceof Builtins::IntegralType or
+    this instanceof Builtins::Bool or
+    this instanceof Builtins::Char
+  }
+}
+
+/** The `zeroize::Zeroizing` wrapper. */
+class ZeroizingStruct extends Struct {
+  ZeroizingStruct() { this.getCanonicalPath() = "zeroize::Zeroizing" }
 }
 
 /**
  * Holds if `tr` spells a primitive scalar, with a valid all-zero bit pattern.
  */
-predicate scalarRepr(TypeRepr tr) {
-  typeHead(tr) = scalarName() and
-  not exists(tr.(PathTypeRepr).getPath().getSegment().getGenericArgList())
-}
+predicate scalarRepr(TypeRepr tr) { namedTypeItem(tr) instanceof ScalarItem }
 
 /** Gets the workspace struct `tr` names. */
 private Struct workspaceStruct(TypeRepr tr) {
@@ -48,7 +53,7 @@ predicate zeroInvalidRepr(TypeRepr tr) {
   not tr instanceof ArrayTypeRepr and
   not exists(workspaceStruct(tr))
   or
-  zeroInvalidRepr([tr.(ArrayTypeRepr).getElementTypeRepr(), fieldTypeRepr(workspaceStruct(tr))])
+  zeroInvalidRepr([tr.(ArrayTypeRepr).getElementTypeRepr(), writtenFieldType(workspaceStruct(tr))])
 }
 
 /**
@@ -56,7 +61,7 @@ predicate zeroInvalidRepr(TypeRepr tr) {
  * depth.
  */
 predicate plainDataStruct(Struct s) {
-  isWorkspaceFile(fileOf(s)) and not zeroInvalidRepr(fieldTypeRepr(s))
+  isWorkspaceFile(fileOf(s)) and not zeroInvalidRepr(writtenFieldType(s))
 }
 
 /**
@@ -65,16 +70,53 @@ predicate plainDataStruct(Struct s) {
  * Each owns its bytes outright, so a copy handed out in one of them is erased
  * by nobody but its new holder.
  */
-predicate byteContainer(TypeRepr tr, string kind) {
-  typeHead(tr.(ArrayTypeRepr).getElementTypeRepr()) = "u8" and kind = "[u8; N]"
-  or
-  typeHead(tr) = "String" and kind = typeHead(tr)
-  or
-  // Elements other than bytes erase themselves through their own types.
-  typeHead(tr) = "Vec" and
-  typeHead(firstTypeArg(tr)) = "u8" and
-  kind = typeHead(tr)
+predicate byteContainer(TypeRepr tr, string kind) { byteContainerAt(tr, TI::TypePath::nil(), kind) }
+
+/** Holds if `tr` spells an owned byte container of shape `kind` at `path`. */
+private predicate byteContainerAt(TypeRepr tr, TI::TypePath path, string kind) {
+  exists(TypeItem t | t = spelledItem(tr, path) |
+    t instanceof StringStruct and kind = "String"
+    or
+    // Elements other than bytes erase themselves through their own types.
+    (
+      t instanceof Builtins::ArrayType and kind = "[u8; N]"
+      or
+      t instanceof Vec and kind = "Vec"
+    ) and
+    spelledItem(tr, path.append(argPath(t, 0))) instanceof Builtins::U8
+  )
 }
+
+/** Gets the type item `tr` spells at `path`, looking through aliases. */
+private TypeItem spelledItem(TypeRepr tr, TI::TypePath path) {
+  result = tr.(TypeMention).getTypeAt(path).(T::DataType).getTypeItem()
+}
+
+/** Gets the path from `t` to its type argument at `i`. */
+private TI::TypePath argPath(TypeItem t, int i) {
+  result =
+    TI::TypePath::singleton(any(T::DataType d | d.getTypeItem() = t).getPositionalTypeParameter(i))
+}
+
+/** Gets a path into `tr` that only `Option` and `Result` payloads lie on. */
+private TI::TypePath payloadPath(TypeRepr tr) {
+  exists(spelledItem(tr, result)) and result.isEmpty()
+  or
+  exists(TI::TypePath outer, TypeItem t |
+    outer = payloadPath(tr) and
+    t = spelledItem(tr, outer) and
+    (t instanceof OptionEnum or t instanceof ResultEnum) and
+    result = outer.append(argPath(t, 0))
+  )
+}
+
+/**
+ * Holds if `tr` hands back owned bytes that nothing will erase.
+ *
+ * An `Option` or `Result` carries its payload to the caller as bare as a plain
+ * return would, so the wrapper is looked through.
+ */
+predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
 
 /** Gets the type item `n` resolves to, if it resolves to a nominal type. */
 TypeItem inferredItem(AstNode n) { result = TI::inferType(n).(T::DataType).getTypeItem() }
@@ -84,7 +126,7 @@ TypeItem inferredItem(AstNode n) { result = TI::inferType(n).(T::DataType).getTy
  * wiping.
  */
 predicate scalarTyped(AstNode n) {
-  nameOf(inferredItem(n)) = scalarName() or TI::inferType(n) instanceof T::UnitType
+  inferredItem(n) instanceof ScalarItem or TI::inferType(n) instanceof T::UnitType
 }
 
 /** Holds if `n` resolves to an array, which copies on assignment. */

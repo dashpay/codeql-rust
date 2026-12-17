@@ -8,7 +8,9 @@
 
 import dashpay.rust.common.files
 import rust
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.internal.typeinference.Type as T
+private import codeql.rust.internal.typeinference.TypeInference as TI
 private import codeql.rust.internal.typeinference.TypeMention
 
 /**
@@ -54,65 +56,81 @@ Path calledPath(CallExpr c) { result = c.getFunction().(PathExpr).getPath() }
 /** Gets the identifier of the path `c` calls, e.g. `c` for `a::b::c(x)`. */
 string calledName(CallExpr c) { result = pathName(calledPath(c)) }
 
-/** Gets the head identifier of `tr`, e.g. `Vec` for `Vec<u8>`. */
-string typeHead(TypeRepr tr) { result = pathName(tr.(PathTypeRepr).getPath()) }
+/** A place in the type a field is written with: the type itself, or a part. */
+private newtype TFieldTypeRepr =
+  TFieldTypeReprAt(TypeRepr tr, TI::TypePath path) {
+    tr = writtenFieldType(_) and
+    (path.isEmpty() or exists(tr.(TypeMention).getTypeAt(path)))
+  }
 
-/** Gets the first type argument of `tr`, e.g. `T` for `Option<T>`. */
-TypeRepr firstTypeArg(TypeRepr tr) {
-  result =
-    tr.(PathTypeRepr)
-        .getPath()
-        .getSegment()
-        .getGenericArgList()
-        .getGenericArg(0)
-        .(TypeArg)
-        .getTypeRepr()
+/**
+ * The type a field is written with, or a part of one, such as an argument.
+ *
+ * It is read through the type layer, which puts the arguments of an alias
+ * where its body uses them.
+ */
+class FieldTypeRepr extends TFieldTypeRepr {
+  private TypeRepr tr;
+  private TI::TypePath path;
+
+  FieldTypeRepr() { this = TFieldTypeReprAt(tr, path) }
+
+  /** Holds if this is the whole of what `repr` spells. */
+  predicate spells(TypeRepr repr) { repr = tr and path.isEmpty() }
+
+  /** Gets the type this stands for, without its arguments. */
+  private T::Type getType() { result = tr.(TypeMention).getTypeAt(path) }
+
+  /** Gets the type item this names. */
+  TypeItem getItem() { result = this.getType().(T::DataType).getTypeItem() }
+
+  /** Holds if this is a reference or a pointer, which owns nothing. */
+  predicate isBorrow() {
+    this.getType() instanceof T::RefType or this.getType() instanceof T::PtrType
+  }
+
+  /** Gets an argument, a tuple field or the element of this type. */
+  FieldTypeRepr getAnArgument() {
+    exists(this.getItem()) and
+    exists(TI::TypePath inner | result = TFieldTypeReprAt(tr, inner) and inner.isSnoc(path, _))
+  }
+
+  /** Gets a textual representation of this type. */
+  string toString() { result = tr.toString() + " at " + path }
 }
+
+/** Gets the type a field of `t` is written with, to read through aliases. */
+FieldTypeRepr fieldTypeRepr(TypeItem t) { result.spells(writtenFieldType(t)) }
 
 /**
  * Gets a type `tr` carries by value, as a type argument, a tuple field or an
  * array element. `PhantomData` carries no value, and a reference owns nothing.
  */
-TypeRepr carriedRepr(TypeRepr tr) {
-  result = tr.(ArrayTypeRepr).getElementTypeRepr()
+FieldTypeRepr carriedRepr(FieldTypeRepr tr) {
+  result = tr.getAnArgument() and
+  not tr.isBorrow() and
+  not tr.getItem().(Addressable).getCanonicalPath() = "core::marker::PhantomData"
+}
+
+/** Gets the type `tr` borrows. */
+FieldTypeRepr borrowedRepr(FieldTypeRepr tr) { tr.isBorrow() and result = tr.getAnArgument() }
+
+/** Gets a type item `tr` mentions, at any depth and through borrows. */
+TypeItem mentionedItem(FieldTypeRepr tr) {
+  result = tr.getItem()
   or
-  result = tr.(TupleTypeRepr).getAField()
-  or
-  not typeHead(tr) = "PhantomData" and
-  result =
-    tr.(PathTypeRepr)
-        .getPath()
-        .getSegment()
-        .getGenericArgList()
-        .getAGenericArg()
-        .(TypeArg)
-        .getTypeRepr()
+  result = mentionedItem([carriedRepr(tr), borrowedRepr(tr)])
 }
 
 /**
- * Gets a type item `tr` mentions, at its head, inside a reference or an
- * array, or as a type argument.
- *
- * `PhantomData` holds no value of its argument, so it is not looked into.
+ * Holds if `tr` is a `()`, a `PhantomData`, or the allocator or the hasher that
+ * a container takes by default.
  */
-TypeItem mentionedItem(TypeRepr tr) {
-  result = namedTypeItem(tr)
+predicate holdsNothing(FieldTypeRepr tr) {
+  tr.getItem() instanceof Builtins::TupleType and not exists(tr.getAnArgument())
   or
-  result = mentionedItem(tr.(ArrayTypeRepr).getElementTypeRepr())
-  or
-  result = mentionedItem(tr.(RefTypeRepr).getTypeRepr())
-  or
-  result = mentionedItem(tr.(TupleTypeRepr).getAField())
-  or
-  not typeHead(tr) = "PhantomData" and
-  result =
-    mentionedItem(tr.(PathTypeRepr)
-          .getPath()
-          .getSegment()
-          .getGenericArgList()
-          .getAGenericArg()
-          .(TypeArg)
-          .getTypeRepr())
+  tr.getItem().(Addressable).getCanonicalPath() =
+    ["core::marker::PhantomData", "alloc::alloc::Global", "std::hash::random::RandomState"]
 }
 
 /** Gets the type item `tr` names, resolved through the type layer. */
@@ -126,7 +144,7 @@ Trait implTrait(Impl i) {
 }
 
 /** Gets the declared type of a field of `t`, including enum variant fields. */
-TypeRepr fieldTypeRepr(TypeItem t) {
+TypeRepr writtenFieldType(TypeItem t) {
   result = t.(Struct).getFieldList().(StructFieldList).getAField().getTypeRepr()
   or
   result = t.(Struct).getFieldList().(TupleFieldList).getField(_).getTypeRepr()
@@ -149,5 +167,12 @@ TypeRepr fieldTypeRepr(TypeItem t) {
  */
 TypeItem fieldOwner(FieldExpr fe, TypeRepr fr) {
   fr = [fe.getStructField().getTypeRepr(), fe.getTupleField().getTypeRepr()] and
-  fr = fieldTypeRepr(result.(Struct))
+  fr = writtenFieldType(result.(Struct))
+}
+
+/** Gets the function `n` sits in, looking through any closures around it. */
+Function enclosingFunction(AstNode n) {
+  result = n.getEnclosingCallable()
+  or
+  result = enclosingFunction(n.getEnclosingCallable().(ClosureExpr))
 }
