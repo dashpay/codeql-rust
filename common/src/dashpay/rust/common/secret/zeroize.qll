@@ -16,6 +16,8 @@ import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
 private import codeql.rust.internal.PathResolution
+private import codeql.rust.internal.typeinference.Type as T
+private import codeql.rust.internal.typeinference.TypeInference as TI
 
 /**
  * Holds if `c` calls the `zeroize` of the `zeroize` crate, or an impl of it.
@@ -64,6 +66,112 @@ predicate erasesSomething(Function f) {
   any(Call c | exists(erasedBy(c))).getEnclosingCallable() = f
 }
 
+/** Holds if the method `d` erases, in its own body, something `self` holds. */
+private predicate erasesOwn(Function d) {
+  exists(Call c | c.getEnclosingCallable() = d | heldBySelf(erasedBy(c), d))
+}
+
+/**
+ * Holds if `e` is `self` of `d`, part of it, or a binding that a pattern takes
+ * from it, or from what it lends through a chain of method calls.
+ *
+ * A binding that holds a copy is not counted: an array, a scalar, a tuple or a
+ * `Copy` type, or one of a chain with `clone` in it. Nor is one assigned again.
+ */
+private predicate heldBySelf(Expr e, Function d) {
+  exists(Variable v | v = selfRoot(e).getVariable() |
+    v.getSelfParam() = d.getSelfParam()
+    or
+    exists(Pat whole, Expr source |
+      v.getPat().getParentNode*() = whole and
+      bindsFrom(whole, source) and
+      not copiedOut(v.getPat(), whole, source) and
+      not exists(BinaryExpr set | set.getOperatorName() = "=" | set.getLhs() = v.getAnAccess())
+    |
+      source.(VariableAccess).getVariable().getSelfParam() = d.getSelfParam()
+      or
+      heldBySelf(source.(RefExpr).getExpr(), d)
+      or
+      heldBySelf(lentBy(source), d)
+      or
+      // `mem::take(&mut self.0)` and `mem::replace(&mut self.0, ..)`.
+      movedOutOf(source) and heldBySelf(source.(CallExpr).getArgList().getArg(0), d)
+    )
+  )
+}
+
+/**
+ * Gets the variable at the root of `e`, through projections, borrows, derefs
+ * and method calls that lend, but not one that copies.
+ */
+private VariableAccess selfRoot(Expr e) {
+  result = e
+  or
+  result =
+    selfRoot([
+        e.(FieldExpr).getContainer(), e.(IndexExpr).getBase(), e.(RefExpr).getExpr(),
+        e.(ParenExpr).getExpr(), e.(DerefExpr).getExpr()
+      ])
+  or
+  not e.(MethodCallExpr).getIdentifier().getText() =
+    ["clone", "cloned", "copied", "to_vec", "to_owned"] and
+  result = selfRoot(e.(MethodCallExpr).getReceiver())
+}
+
+/**
+ * Holds if `p`, within the pattern `whole` over `source`, binds a copy.
+ *
+ * A pattern over `self` borrows what it names, unless a `&` in it takes the
+ * value itself. Inference gives such a borrow the type of the field.
+ */
+bindingset[p, whole, source]
+private predicate copiedOut(Pat p, Pat whole, Expr source) {
+  holdsCopy(p) and
+  not movedOutOf(source) and
+  (
+    not exists(source.(VariableAccess).getVariable().getSelfParam())
+    or
+    exists(RefPat deref | deref.getParentNode*() = whole and p.getParentNode+() = deref)
+  )
+}
+
+/**
+ * Holds if `e` moves a value out of where it was and leaves another, as
+ * `take` or `mem::replace` do. What it gives is that value, not a copy.
+ */
+bindingset[e]
+private predicate movedOutOf(Expr e) {
+  lentBy(e).(MethodCallExpr).getIdentifier().getText() = ["take", "replace"]
+  or
+  calledName(e) = ["take", "replace"]
+}
+
+/** Holds if `p` binds a copy of what it is taken from, not a borrow of it. */
+bindingset[p]
+private predicate holdsCopy(Pat p) {
+  arrayTyped(p) or scalarTyped(p) or copyTyped(p) or TI::inferType(p) instanceof T::TupleType
+}
+
+/** Holds if the pattern `whole` binds from what `e` gives. */
+private predicate bindsFrom(Pat whole, Expr e) {
+  exists(LetStmt let | let.getPat() = whole and let.getInitializer() = e)
+  or
+  exists(LetExpr let | let.getPat() = whole and let.getScrutinee() = e)
+  or
+  exists(MatchExpr m | m.getMatchArmList().getAnArm().getPat() = whole and m.getScrutinee() = e)
+  or
+  exists(ForExpr loop | loop.getPat() = whole and loop.getIterable() = e)
+}
+
+/** Gets `e`, or what a chain of method calls that lend starts from. */
+private Expr lentBy(Expr e) {
+  result = e
+  or
+  not e.(MethodCallExpr).getIdentifier().getText() =
+    ["clone", "cloned", "copied", "to_vec", "to_owned"] and
+  result = lentBy(e.(MethodCallExpr).getReceiver())
+}
+
 /** Holds if `t` declares that it erases, through `Zeroize` or `ZeroizeOnDrop`. */
 predicate declaresErase(TypeItem t) {
   isWorkspaceFile(fileOf(t)) and hasTrait(t, ["Zeroize", "ZeroizeOnDrop"])
@@ -73,13 +181,13 @@ predicate declaresErase(TypeItem t) {
  * Holds if `t` erases its own storage on drop.
  *
  * `Zeroize` alone offers the method and wipes nothing by itself. A bare `Drop`
- * impl proves nothing either, so its body must erase something.
+ * impl proves nothing either, so its body must erase something `self` holds.
  */
 predicate wipesSelf(TypeItem t) {
   isWorkspaceFile(fileOf(t)) and hasTrait(t, "ZeroizeOnDrop")
   or
   exists(Function d | d = methodOf(t, "Drop", "drop") |
-    isWorkspaceFile(fileOf(d)) and erasesSomething(d)
+    isWorkspaceFile(fileOf(d)) and erasesOwn(d)
     or
     dropErasesWhole(t, d)
     or
