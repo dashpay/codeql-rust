@@ -2,3 +2,5 @@ qltest_cargo_check: true
 qltest_dependencies:
   - zeroize = { version = "1.8", features = ["derive"] }
   - subtle = { version = "2.6" }
+  - hybrid-array = { version = "0.4" }
+  - crypto-bigint = { version = "0.7" }
