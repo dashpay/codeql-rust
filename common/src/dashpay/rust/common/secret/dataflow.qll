@@ -231,8 +231,7 @@ module SecretFlow<SecretPolicySig P> {
       be.getOperatorName() = ["==", "!="] and
       e = [be.getLhs(), be.getRhs()] and
       (arrayTyped(e) or S::bytesExpr(e) or e instanceof IndexExpr) and
-      flowScope(enclosingFunction(be)) and
-      not callsCtEq(enclosingFunction(be))
+      flowScope(enclosingFunction(be))
     )
   }
 

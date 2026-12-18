@@ -48,6 +48,69 @@ private predicate callsStandard(MethodCallExpr mc, string name) {
   else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
 }
 
+/**
+ * Holds if `f` decides by `subtle` alone: its body is `ct_eq` turned into a
+ * `bool`, or such answers joined with `&`.
+ *
+ * Anything beside it may stop at the first difference.
+ */
+private predicate decidesByCtEq(Function f) {
+  exists(StmtList body | body = f.getFunctionBody().getStmtList() |
+    body.getNumberOfStatements() = 0 and ctEqAnswer(body.getTailExpr())
+  )
+}
+
+/** Holds if `e` is a `ct_eq` turned into a `bool`, or two joined with `&`. */
+private predicate ctEqAnswer(Expr e) {
+  exists(Expr p | p = plain(e) |
+    callsCtEq(p.(MethodCallExpr).getReceiver()) and
+    p.(MethodCallExpr).getIdentifier().getText() = "into"
+    or
+    callsCtEq(p.(CallExpr).getArgList().getArg(0)) and
+    p.(CallExpr).getArgList().getNumberOfArgs() = 1 and
+    pathName(p.(CallExpr).getFunction().(PathExpr).getPath()) = "from"
+    or
+    callsCtEq(p.(EqualsOperation).getLhs().(MethodCallExpr).getReceiver()) and
+    p.(EqualsOperation).getLhs().(MethodCallExpr).getIdentifier().getText() = "unwrap_u8" and
+    p.(EqualsOperation).getRhs().(LiteralExpr).getTextValue() = "1"
+    or
+    p.(BinaryExpr).getOperatorName() = "&" and
+    ctEqAnswer(p.(BinaryExpr).getLhs()) and
+    ctEqAnswer(p.(BinaryExpr).getRhs())
+  )
+}
+
+/** Holds if `e` calls the `ct_eq` of a constant-time trait. */
+private predicate callsCtEq(Expr e) { callsCt(e, "ct_eq", ["ConstantTimeEq", "CtEq"]) }
+
+/**
+ * Holds if `e` calls `name` of one of `traits`, as `subtle` and `ctutils`
+ * define them, as a method or by its path.
+ *
+ * Inference leaves many of these unresolved, and then nothing in the workspace
+ * may share the name.
+ */
+bindingset[name, traits]
+private predicate callsCt(Expr e, string name, string traits) {
+  exists(Call c, string either |
+    c = plain(e) and callName(c) = name and either = traits.replaceAll(",", "|")
+  |
+    if exists(c.getStaticTarget())
+    then c.getStaticTarget().getCanonicalPath().regexpMatch(".*\\b(" + either + ")>?::" + name)
+    else
+      not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name |
+        not own = implItem(any(Impl i | implTraitName(i).regexpMatch(either))) and
+        not own = any(Trait t | nameOf(t).regexpMatch(either)).getAssocItemList().getAnAssocItem()
+      )
+  )
+}
+
+/** Gets the name that `c` calls, by a method or by its path. */
+private string callName(Call c) {
+  result = c.(MethodCallExpr).getIdentifier().getText() or
+  result = pathName(c.(CallExpr).getFunction().(PathExpr).getPath())
+}
+
 /** Holds if `e` is a literal zero. */
 private predicate isZero(LiteralExpr e) { e.getTextValue().regexpMatch("0(_?[iu][a-z0-9]+)?") }
 
@@ -471,7 +534,7 @@ private predicate comparesFromOutside(TypeItem t) {
  * only when the last was equal.
  */
 predicate mayCompareInVariableTime(TypeItem t) {
-  not constantTimeEq(t) and
+  not decidesByCtEq(methodOf(t, "PartialEq", "eq")) and
   (
     not implementsTrait(t, "PartialEq")
     or

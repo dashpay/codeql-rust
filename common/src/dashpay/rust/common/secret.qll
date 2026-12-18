@@ -672,8 +672,7 @@ module Secret<SecretPolicySig P> {
         stopsEarly(f, how)
         or
         comparesBytes(f, how)
-      ) and
-      not callsCtEq(f)
+      )
     )
   }
 
