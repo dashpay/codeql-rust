@@ -18,22 +18,50 @@ import rust
 private import codeql.rust.internal.PathResolution
 
 /**
- * Holds if `f` erases something, by a method call or a path call.
+ * Holds if `c` calls the `zeroize` of the `zeroize` crate, or an impl of it.
  *
- * The match is on the `zeroize` prefix. This covers the
- * `<Self as Zeroize>::zeroize(self)` that a manual `Drop` needs, and a
- * backend's own helper.
+ * Another function of that name is only a name. A call that inference leaves
+ * open counts only if no such function is in the workspace.
  */
-predicate callsZeroize(Function f) {
-  exists(MethodCallExpr mc |
-    mc.getEnclosingCallable() = f and
-    mc.getIdentifier().getText().matches("zeroize%")
+private predicate zeroizeCall(Call c) {
+  exists(Function erase | erase.getCanonicalPath() = "<zeroize::Zeroize>::zeroize" |
+    c.getStaticTarget() = erase
+    or
+    c.getStaticTarget().implements(erase)
+    or
+    not exists(c.getStaticTarget()) and
+    [c.(MethodCallExpr).getIdentifier().getText(), calledName(c)] = "zeroize" and
+    not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = "zeroize" |
+      not own.implements(erase)
+    )
   )
+}
+
+/** Gets what `c` is called on: its receiver, or else its first argument. */
+private Expr calledOn(Call c) {
+  result = c.(MethodCallExpr).getReceiver()
   or
-  exists(PathExpr pe |
-    pe.getEnclosingCallable() = f and
-    pathName(pe.getPath()).matches("zeroize%")
-  )
+  result = c.(CallExpr).getArgList().getArg(0)
+}
+
+/**
+ * Gets what `c` erases: what an erase of `zeroize`, or a method that a row
+ * names, is called on.
+ *
+ * A helper of the workspace counts only by its body, as `whole.qll` reads it.
+ */
+Expr erasedBy(Call c) {
+  (zeroizeCall(c) or c.getStaticTarget() = itemOf(any(EraseMethod m))) and
+  result = calledOn(c)
+}
+
+/**
+ * Holds if `f` erases something in its own body.
+ *
+ * A closure may never run, so an erase in one does not count.
+ */
+predicate erasesSomething(Function f) {
+  any(Call c | exists(erasedBy(c))).getEnclosingCallable() = f
 }
 
 /** Holds if `t` declares that it erases, through `Zeroize` or `ZeroizeOnDrop`. */
@@ -51,7 +79,7 @@ predicate wipesSelf(TypeItem t) {
   isWorkspaceFile(fileOf(t)) and hasTrait(t, "ZeroizeOnDrop")
   or
   exists(Function d | d = methodOf(t, "Drop", "drop") |
-    isWorkspaceFile(fileOf(d)) and callsZeroize(d)
+    isWorkspaceFile(fileOf(d)) and erasesSomething(d)
     or
     dropErasesWhole(t, d)
     or
@@ -108,7 +136,7 @@ predicate zeroizingNew(Path p) {
 
 /** Holds if `f` stages secret material through a wiping wrapper. */
 predicate wipesInBody(Function f) {
-  callsZeroize(f)
+  erasesSomething(f)
   or
   exists(IdentPat p | erasedByStep(p, _) and not scalarTyped(p) and enclosingFunction(p) = f)
   or
@@ -144,17 +172,9 @@ private predicate callsEraseMethod(Function d) {
 
 /** Holds if the local bound by `p`, or part of it, is wiped by hand. */
 predicate wipedLocal(Pat p) {
-  callsOn(p, "zeroize")
+  placeRoot(erasedBy(_)) = accessOf(p)
   or
   erasedByStep(p, _)
-  or
-  callOn(p).getStaticTarget() = itemOf(any(EraseMethod m))
-  or
-  // A helper that erases what it is lent, such as `erase_scalar(&mut scalar)`.
-  exists(CallExpr c |
-    calledName(c).matches(["zeroize%", "erase%"]) and
-    placeRoot(c.getArgList().getAnArg()) = accessOf(p)
-  )
 }
 
 /**

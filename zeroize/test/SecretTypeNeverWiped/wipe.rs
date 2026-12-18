@@ -86,3 +86,35 @@ impl Drop for ByPath {
         Self::non_secure_erase(self);
     }
 }
+
+// Erases itself through the trait, called by its path.
+#[derive(Zeroize)]
+pub struct ByTrait([u8; 32]);
+
+impl Drop for ByTrait {
+    fn drop(&mut self) {
+        <Self as Zeroize>::zeroize(self);
+    }
+}
+
+// Erases its field through the trait, called by its path.
+pub struct ByTraitPath([u8; 32]);
+
+impl Drop for ByTraitPath {
+    fn drop(&mut self) {
+        Zeroize::zeroize(&mut self.0);
+    }
+}
+
+// Calls a method that is named like an erase, and erases nothing.
+pub struct NamedOnly([u8; 32]); // $ Alert
+
+impl NamedOnly {
+    fn zeroize_later(&mut self) {}
+}
+
+impl Drop for NamedOnly {
+    fn drop(&mut self) {
+        self.zeroize_later();
+    }
+}

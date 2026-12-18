@@ -143,3 +143,12 @@ pub fn both_erased(key: &Key) -> bool {
     }
     held.is_some()
 }
+
+// Erases one byte of what the `Option` holds.
+pub fn byte_erased(key: &Key) -> bool {
+    let mut held = Some(key.0); // $ Alert
+    if let Some(bytes) = held.as_mut() {
+        bytes[0].zeroize();
+    }
+    held.is_some()
+}
