@@ -11,6 +11,7 @@ import dashpay.rust.common.ast
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
+private import codeql.rust.frameworks.stdlib.Stdlib
 
 /**
  * Gets the place `e` projects from.
@@ -59,6 +60,84 @@ predicate returnedValue(Callable f, Expr e) {
 }
 
 /**
+ * Holds if `mc` takes its receiver by value and hands its storage on.
+ *
+ * A method that returns numbers or nothing has nowhere to hand it, and one
+ * that returns a borrow or an iterator strands it. The local still answers for
+ * those. An unresolved call is judged by an `into_` name.
+ */
+private predicate consumesReceiver(MethodCallExpr mc) {
+  exists(Function f | f = mc.getStaticTarget() and takesValue(f) |
+    exists(f.getRetType().getTypeRepr()) and
+    ((isWorkspaceFile(fileOf(f)) and exists(f.getFunctionBody())) implies keepsSelf(f)) and
+    not carriesNoStorage(f.getRetType().getTypeRepr()) and
+    not exists(TypeRepr part | part.getParentNode*() = f.getRetType().getTypeRepr() |
+      part instanceof RefTypeRepr or part instanceof ImplTraitTypeRepr
+    ) and
+    not exists(Function g | f = g or f.implements(g) |
+      g = any(IntoIteratorTrait t).getAssocItemList().getAnAssocItem()
+      or
+      // `try_into` makes an array of a `Vec` by copying, and frees the `Vec`.
+      g =
+        any(Trait t | t.getCanonicalPath() = ["core::cmp::Ord", "core::convert::TryInto"])
+            .getAssocItemList()
+            .getAnAssocItem()
+    )
+  )
+  or
+  not exists(mc.getStaticTarget()) and
+  mc.getIdentifier().getText().matches("into\\_%") and
+  not mc.getIdentifier().getText() = "into_iter"
+}
+
+/**
+ * Holds if the body of `f` moves `self`, or a field of it that is more than a
+ * scalar, somewhere other than into `drop`.
+ *
+ * Without that, what `f` returns is storage of its own.
+ */
+private predicate keepsSelf(Function f) {
+  exists(VariableAccess self, Expr moved |
+    self.getVariable().getSelfParam() = f.getSelfParam() and
+    moved = partOf(self) and
+    (moved = self or not scalarTyped(moved))
+  |
+    returnedValue(f, moved)
+    or
+    exists(CallExpr c | moved = c.getArgList().getAnArg() and not calledName(c) = "drop")
+    or
+    moved = any(MethodCallExpr mc).getArgList().getAnArg()
+    or
+    moved = any(StructExprField field).getExpr()
+    or
+    moved = any(TupleExpr te).getAField()
+    or
+    moved = any(ArrayListExpr list).getExpr(_)
+    or
+    exists(BinaryExpr be | be.getOperatorName() = "=" and moved = be.getRhs())
+    or
+    moved = any(LetStmt let).getInitializer()
+    or
+    moved = any(MatchExpr m).getScrutinee()
+    or
+    moved = any(MethodCallExpr mc | consumesReceiver(mc)).getReceiver()
+  )
+}
+
+/** Gets `e`, or a field at any depth of it. */
+private Expr partOf(VariableAccess e) {
+  result = e or result.(FieldExpr).getContainer() = partOf(e)
+}
+
+/** Holds if `f` takes `self` itself, and not a borrow written as its type. */
+private predicate takesValue(Function f) {
+  exists(SelfParam sp | sp = f.getSelfParam() |
+    not sp.isRef() and not sp.getTypeRepr() instanceof RefTypeRepr
+  ) and
+  not exists(Impl i | f = implItem(i) and i.getSelfTy() instanceof RefTypeRepr)
+}
+
+/**
  * Holds if the local bound by `p` is consumed in place, moved by value into a
  * call, a struct literal or the tail of a block, rather than left behind. A
  * `return` does not count as a move here.
@@ -68,8 +147,7 @@ predicate movedOut(Pat p) {
     [
       any(Call c).getAPositionalArgument(), any(StructExprField f).getExpr(),
       any(BlockExpr b).getStmtList().getTailExpr(),
-      // A consuming method, `raw.into_iter()`, takes the local by value.
-      any(MethodCallExpr mc | mc.getIdentifier().getText().matches("into\\_%")).getReceiver()
+      any(MethodCallExpr mc | consumesReceiver(mc)).getReceiver()
     ]
 }
 

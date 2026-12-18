@@ -433,11 +433,187 @@ module Secret<SecretPolicySig P> {
     not zeroizeSatisfied(t)
   }
 
-  /** Holds if `t` can be formatted without redacting its contents. */
-  predicate unredactedSecret(TypeItem t, string cause) {
+  /**
+   * Holds if the formatting and comparison rules cover `t`.
+   *
+   * A type that only offers `Zeroize`, such as a general algebra container,
+   * holds public values as often as secret ones. One that erases on drop, or
+   * holds a type that does, has said that what it holds is secret.
+   */
+  predicate comparedSecret(TypeItem t) {
     enforcedSecretType(t) and
     (
-      hasDerivedImpl(t, "Debug") and cause = "derives Debug"
+      heldSecret(t)
+      or
+      wipesSelf(t)
+      or
+      implementsTrait(t, "Drop")
+      or
+      holdsWiper(t)
+      or
+      // Whatever the workspace keeps in `Zeroizing` is secret to it.
+      keptInZeroizing(t)
+    )
+  }
+
+  /** Holds if `t` holds, at any depth, a type that erases itself on drop. */
+  private predicate holdsWiper(TypeItem t) {
+    exists(TypeItem i | i = mentionedItem(fieldTypeRepr(t)) |
+      i instanceof ZeroizingStruct or wipesDirectly(i) or holdsWiper(i)
+    )
+  }
+
+  /**
+   * Holds if a derived `Debug` over a field written as `tr` may print a secret.
+   *
+   * A field is cleared only when all it holds is known to redact. A type that
+   * does not resolve, or a dependency's own, may print anything.
+   */
+  private predicate mayPrint(FieldTypeRepr tr) {
+    not holdsNothing(tr) and
+    (
+      not exists(tr.getItem())
+      or
+      holdsElements(tr) and
+      (
+        not exists(carriedRepr(tr))
+        or
+        // Scalars in a row are storage, unlike one beside a secret.
+        printsScalar(carriedRepr(tr)) and not holdsMoreThanScalars(carriedRepr(tr))
+      )
+      or
+      (holdsElements(tr) or printsArguments(tr.getItem())) and
+      (mayPrint([carriedRepr(tr), borrowedRepr(tr)]) or missesArgument(tr))
+      or
+      exists(TypeItem i | i = tr.getItem() |
+        isWorkspaceFile(fileOf(i)) and
+        (
+          debugReads(i, any(FieldTypeRepr read | mayPrint(read)))
+          or
+          reachesPastFields(i)
+          or
+          heldSecret(i) and printsOnlyScalars(i)
+        )
+        or
+        not isWorkspaceFile(fileOf(i)) and
+        not i instanceof ScalarItem and
+        not holdsElements(tr) and
+        not printsArguments(i)
+      )
+    )
+  }
+
+  /** Holds if `tr` is a container whose `Debug` prints each element. */
+  private predicate holdsElements(FieldTypeRepr tr) {
+    tr.getItem() instanceof Builtins::ArrayType or
+    tr.getItem() instanceof Builtins::SliceType or
+    growableType(tr)
+  }
+
+  /** Holds if an argument of `tr` does not resolve, as one a macro writes. */
+  private predicate missesArgument(FieldTypeRepr tr) {
+    count(tr.getAnArgument()) <
+      count(int i | exists(tr.getItem().getGenericParamList().getTypeParam(i)))
+  }
+
+  /** Holds if the `Debug` of `i` prints its arguments and nothing more. */
+  private predicate printsArguments(TypeItem i) {
+    i instanceof Builtins::TupleType or
+    i instanceof Builtins::RefSharedType or
+    i instanceof Builtins::RefMutType or
+    i instanceof OptionEnum or
+    i instanceof ResultEnum or
+    i instanceof ZeroizingStruct or
+    i.(Addressable).getCanonicalPath() = ["alloc::boxed::Box", "alloc::rc::Rc", "alloc::sync::Arc"]
+  }
+
+  /**
+   * Holds if the `Debug` of `i` may print a field written as `tr`.
+   *
+   * Any field may be, unless an impl written by hand does nothing with `self`
+   * but name fields, and not that one.
+   */
+  private predicate debugReads(TypeItem i, FieldTypeRepr tr) {
+    tr = fieldTypeRepr(i) and
+    not exists(Function fmt | namesFieldsOnly(i, fmt) |
+      not exists(FieldExpr fe | enclosingFunction(fe) = fmt |
+        tr.spells([fe.getStructField().getTypeRepr(), fe.getTupleField().getTypeRepr()])
+      )
+    )
+  }
+
+  /** Holds if `fmt`, the `Debug` of `i`, uses `self` only to name fields. */
+  private predicate namesFieldsOnly(TypeItem i, Function fmt) {
+    fmt = methodOf(i, "Debug", "fmt") and
+    count(methodOf(i, "Debug", "fmt")) = 1 and
+    not hasDerivedImpl(i, "Debug") and
+    forall(VariableAccess self |
+      self.getVariable().getSelfParam() = fmt.getSelfParam() and enclosingFunction(self) = fmt
+    |
+      exists(FieldExpr fe | fe.getContainer() = self |
+        handedToFormat(fe)
+        or
+        exists(FieldTypeRepr tr | tr.getItem() instanceof ScalarItem |
+          tr.spells([fe.getStructField().getTypeRepr(), fe.getTupleField().getTypeRepr()])
+        )
+      )
+    )
+  }
+
+  /**
+   * Holds if the `Debug` of `i`, written by hand, may print what its fields
+   * would redact, as when it calls a getter or lends them to a helper.
+   */
+  private predicate reachesPastFields(TypeItem i) {
+    exists(methodOf(i, "Debug", "fmt")) and
+    not hasDerivedImpl(i, "Debug") and
+    not namesFieldsOnly(i, _) and
+    exists(FieldTypeRepr tr | tr = fieldTypeRepr(i) |
+      not holdsNothing(tr) and not tr.getItem() instanceof ScalarItem
+    )
+  }
+
+  /** Holds if `fe` is printed as it is, by the `Debug` of its own type. */
+  private predicate handedToFormat(FieldExpr fe) {
+    exists(Expr arg | arg = fe or arg.(RefExpr).getExpr() = fe |
+      arg = any(FormatArgsArg a).getExpr()
+      or
+      exists(MethodCallExpr mc | arg = mc.getArgList().getAnArg() |
+        mc.getIdentifier().getText() = ["field", "entry", "key", "value"]
+      )
+    )
+  }
+
+  /** Holds if `i` is an enum with no fields, which prints as its variant. */
+  private predicate isBareEnum(TypeItem i) {
+    i instanceof Enum and isWorkspaceFile(fileOf(i)) and not exists(writtenFieldType(i))
+  }
+
+  /** Holds if a `Debug` over a field written as `tr` prints a scalar. */
+  private predicate printsScalar(FieldTypeRepr tr) {
+    tr.getItem() instanceof ScalarItem
+    or
+    isBareEnum(tr.getItem())
+    or
+    printsScalar([carriedRepr(tr), borrowedRepr(tr)])
+    or
+    exists(TypeItem i | i = tr.getItem() and isWorkspaceFile(fileOf(i)) |
+      debugReads(i, any(FieldTypeRepr read | printsScalar(read)))
+    )
+  }
+
+  /** Holds if `t` holds only scalars, and its `Debug` prints one. */
+  private predicate printsOnlyScalars(TypeItem t) {
+    scalarsOnly(t) and debugReads(t, any(FieldTypeRepr read | printsScalar(read)))
+  }
+
+  /** Holds if `t` can be formatted without redacting its contents. */
+  predicate unredactedSecret(TypeItem t, string cause) {
+    comparedSecret(t) and
+    (
+      hasDerivedImpl(t, "Debug") and
+      (mayPrint(fieldTypeRepr(t)) or printsOnlyScalars(t) or isBareEnum(t)) and
+      cause = "derives Debug"
       or
       hasDerivedImpl(t, "Display") and cause = "derives Display"
       or
@@ -460,7 +636,7 @@ module Secret<SecretPolicySig P> {
 
   /** Holds if `t` can be compared in a time that depends on its contents. */
   predicate variableTimeSecretEq(TypeItem t) {
-    enforcedSecretType(t) and
+    comparedSecret(t) and
     implementsTrait(t, "PartialEq") and
     mayCompareInVariableTime(t)
   }

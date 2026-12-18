@@ -123,6 +123,43 @@ private TI::TypePath payloadPath(TypeRepr tr) {
 predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
 
 /**
+ * Holds if `tr` hands back only numbers, or an iterator that drops what it
+ * holds.
+ *
+ * An `Option`, a `Result` or a tuple is judged by what it carries.
+ */
+predicate carriesNoStorage(TypeRepr tr) {
+  exists(payloadPath(tr)) and
+  forall(TI::TypePath path | path = payloadPath(tr) and not carrierAt(tr, path) |
+    spelledItem(tr, path) instanceof ScalarItem or
+    nameOf(spelledItem(tr, path)) = "IntoIter" or
+    tr.(TypeMention).getTypeAt(path) instanceof T::UnitType
+  )
+}
+
+/** Holds if `tr` has an `Option`, a `Result` or a tuple at `path`. */
+private predicate carrierAt(TypeRepr tr, TI::TypePath path) {
+  exists(TypeItem t | t = spelledItem(tr, path) |
+    t instanceof OptionEnum or t instanceof ResultEnum or t instanceof Builtins::TupleType
+  )
+}
+
+/** Holds if `t` is put in `Zeroizing`, in a signature, a field or a local. */
+predicate keptInZeroizing(TypeItem t) {
+  exists(TI::TypePath path, ZeroizingStruct wrapper |
+    exists(TypeRepr tr |
+      wrapper = spelledItem(tr, path) and
+      t = spelledItem(tr, path.append(argPath(wrapper, 0)))
+    )
+    or
+    exists(IdentPat p |
+      wrapper = inferredItemAt(p, path) and
+      t = inferredItemAt(p, path.append(argPath(wrapper, 0)))
+    )
+  )
+}
+
+/**
  * Holds if field `i` of the tuple that `tr` hands back holds bare bytes.
  *
  * That is the outermost tuple. One inside it counts towards its field.
