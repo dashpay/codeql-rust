@@ -463,6 +463,7 @@ module SecretFlow<SecretPolicySig P> {
   predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
     constantTimeScope(enclosingFunction(e)) and
+    not comparesSecretType(enclosingFunction(e)) and
     (
       e = any(IfExpr ie).getCondition()
       or
@@ -475,6 +476,16 @@ module SecretFlow<SecretPolicySig P> {
       e = any(IndexExpr ie).getIndex()
       or
       e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
+    )
+  }
+
+  /**
+   * Holds if `f` compares or orders a secret type. The equality rule reports
+   * those, by their shape.
+   */
+  private predicate comparesSecretType(Function f) {
+    exists(TypeItem t | S::comparedSecret(t) |
+      f = methodOf(t, ["PartialEq", "PartialOrd", "Ord"], ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
 

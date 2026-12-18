@@ -173,3 +173,33 @@ pub fn uses_nonce() -> u64 {
     let k = draw_nonce();
     if k & 1 == 1 { 1 } else { 0 } // $ Alert
 }
+
+// A secret tag compared by hand, which returns at the first mismatch. The
+// equality rule reports the type, so this one leaves its `eq` alone.
+pub struct Tag(pub [u8; 16]);
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        for i in 0..16 {
+            if self.0[i] != other.0[i] {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+// Erases on request only, so the equality rule leaves it out, and a named
+// secret its `eq` branches on is this rule's to report.
+#[derive(Zeroize)]
+pub struct Limbs(pub [u64; 2]);
+
+impl PartialEq for Limbs {
+    fn eq(&self, other: &Self) -> bool {
+        let diff_limb = self.0[0] ^ other.0[0];
+        if diff_limb != 0 { // $ Alert
+            return false;
+        }
+        self.0[1] == other.0[1]
+    }
+}
