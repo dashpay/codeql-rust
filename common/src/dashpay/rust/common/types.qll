@@ -98,28 +98,56 @@ private TI::TypePath argPath(TypeItem t, int i) {
     TI::TypePath::singleton(any(T::DataType d | d.getTypeItem() = t).getPositionalTypeParameter(i))
 }
 
-/** Gets a path into `tr` that only `Option` and `Result` payloads lie on. */
+/** Gets a path into `tr` that only `Option`, `Result` and tuples lie above. */
 private TI::TypePath payloadPath(TypeRepr tr) {
   exists(spelledItem(tr, result)) and result.isEmpty()
   or
   exists(TI::TypePath outer, TypeItem t |
     outer = payloadPath(tr) and
     t = spelledItem(tr, outer) and
-    (t instanceof OptionEnum or t instanceof ResultEnum) and
-    result = outer.append(argPath(t, 0))
+    (
+      (t instanceof OptionEnum or t instanceof ResultEnum) and
+      result = outer.append(argPath(t, 0))
+      or
+      t instanceof Builtins::TupleType and result = outer.append(argPath(t, _))
+    )
   )
 }
 
 /**
  * Holds if `tr` hands back owned bytes that nothing will erase.
  *
- * An `Option` or `Result` carries its payload to the caller as bare as a plain
- * return would, so the wrapper is looked through.
+ * An `Option`, a `Result` or a tuple carries its payload to the caller as bare
+ * as a plain return would, so the wrapper is looked through.
  */
 predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
 
+/**
+ * Holds if field `i` of the tuple that `tr` hands back holds bare bytes.
+ *
+ * That is the outermost tuple. One inside it counts towards its field.
+ */
+predicate bareField(TypeRepr tr, int i) {
+  exists(TI::TypePath tuple, TI::TypePath bytes, TypeItem t |
+    tuple = payloadPath(tr) and
+    t = spelledItem(tr, tuple) and
+    t instanceof Builtins::TupleType and
+    not exists(TI::TypePath outer | outer = payloadPath(tr) and outer != tuple |
+      outer.isPrefixOf(tuple) and spelledItem(tr, outer) instanceof Builtins::TupleType
+    ) and
+    bytes = payloadPath(tr) and
+    tuple.append(argPath(t, i)).isPrefixOf(bytes) and
+    byteContainerAt(tr, bytes, _)
+  )
+}
+
+/** Gets the type item `n` resolves to at `path` into its type arguments. */
+private TypeItem inferredItemAt(AstNode n, TI::TypePath path) {
+  result = TI::inferType(n, path).(T::DataType).getTypeItem()
+}
+
 /** Gets the type item `n` resolves to, if it resolves to a nominal type. */
-TypeItem inferredItem(AstNode n) { result = TI::inferType(n).(T::DataType).getTypeItem() }
+TypeItem inferredItem(AstNode n) { result = inferredItemAt(n, TI::TypePath::nil()) }
 
 /**
  * Holds if `n` resolves to a scalar or `()`, which have no storage worth
@@ -156,13 +184,49 @@ private class CopyableType extends ModelPath {
 }
 
 /**
+ * Holds if the type of `n` at `path` is known not to be `Copy`.
+ *
+ * A dependency's type is not, as its derives are not seen.
+ */
+private predicate neverCopies(AstNode n, TI::TypePath path) {
+  exists(TypeItem t | t = inferredItemAt(n, path) |
+    t instanceof Vec
+    or
+    t instanceof StringStruct
+    or
+    t instanceof BoxStruct
+    or
+    t instanceof ZeroizingStruct
+    or
+    isWorkspaceFile(fileOf(t)) and not hasTrait(t, "Copy")
+    or
+    (
+      t instanceof Builtins::ArrayType or
+      t instanceof Builtins::TupleType or
+      t instanceof OptionEnum
+    ) and
+    neverCopies(n, path.append(argPath(t, _)))
+  )
+}
+
+/** Holds if `n` resolves at `path` to a `Copy` type. */
+private predicate copyTypedAt(AstNode n, TI::TypePath path) {
+  exists(TypeItem t | t = inferredItemAt(n, path) |
+    t instanceof Builtins::ArrayType and
+    not neverCopies(n, path.append(argPath(t, 0)))
+    or
+    // An `Option` copies only when its payload does.
+    t instanceof OptionEnum and copyTypedAt(n, path.append(argPath(t, 0)))
+    or
+    not (t instanceof OptionEnum or t instanceof Builtins::ArrayType) and
+    hasTrait(t, "Copy")
+    or
+    t = itemOf(any(CopyableType p))
+  )
+}
+
+/**
  * Holds if `n` resolves to a `Copy` type, so moving it leaves the original
  * behind.
  */
-predicate copyTyped(AstNode n) {
-  arrayTyped(n)
-  or
-  hasTrait(inferredItem(n), "Copy")
-  or
-  inferredItem(n) = itemOf(any(CopyableType p))
-}
+predicate copyTyped(AstNode n) { copyTypedAt(n, TI::TypePath::nil()) }

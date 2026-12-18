@@ -19,6 +19,8 @@ import rust
 import codeql.rust.controlflow.ControlFlowGraph
 private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
+private import codeql.rust.internal.typeinference.Type as T
+private import codeql.rust.internal.typeinference.TypeInference as TI
 
 /**
  * What a codebase decides about its secrets.
@@ -92,21 +94,28 @@ predicate derivedFunction(Function f) {
   f = implItem(any(TypeItem t).getADeriveMacroExpansion().getItem(_).(Impl))
 }
 
+/** Holds if `f` returns `e`, in any nesting of tuples, `Some` and `Ok`. */
+private predicate handedBack(Callable f, Expr e) {
+  returnedValue(f, e)
+  or
+  exists(TupleExpr te | handedBack(f, te) and e = te.getAField())
+  or
+  exists(CallExpr c |
+    handedBack(f, c) and calledName(c) = ["Some", "Ok"] and e = c.getArgList().getAnArg()
+  )
+}
+
 /**
  * Holds if the callable binding the local `p` binds returns it bare.
  *
- * Wrapping it in `Some`, `Ok`, `CtOption` or a value built to return hands
- * the caller the same storage, so the local is not left behind.
+ * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or a value built to return
+ * hands the caller the same storage, so the local is not left behind.
  */
 predicate returnedLocal(Pat p) {
   exists(Callable f, VariableAccess va | f = p.getEnclosingCallable() and va = accessOf(p) |
-    returnedValue(f, va)
+    handedBack(f, va)
     or
-    returnedValue(f,
-      any(CallExpr c |
-        (calledName(c) = ["Some", "Ok"] or ctOptionNew(calledPath(c))) and
-        va = c.getArgList().getAnArg()
-      ))
+    returnedValue(f, any(CallExpr c | ctOptionNew(calledPath(c)) and va = c.getArgList().getAnArg()))
     or
     returnedValue(f,
       any(CallExpr c | va = c.getArgList().getAnArg() and exists(constructedWith(va))))
@@ -118,10 +127,63 @@ predicate returnedLocal(Pat p) {
 /** Gets the control flow node of `n`. */
 private CfgNode cfgOf(AstNode n) { result.getAstNode() = n }
 
+/** Holds if the pattern `whole` takes over what `e` holds, or parts of it. */
+private predicate takesApart(Pat whole, Expr e) {
+  exists(LetStmt s | s.getPat() = whole and s.getInitializer() = e)
+  or
+  exists(LetExpr l | l.getPat() = whole and l.getScrutinee() = e)
+  or
+  exists(MatchExpr m | m.getMatchArmList().getAnArm().getPat() = whole and m.getScrutinee() = e)
+  or
+  exists(ForExpr f | f.getPat() = whole and f.getIterable() = e)
+}
+
+/** Holds if the `Option` that `p` binds holds a tuple with a scalar at `i`. */
+private predicate holdsScalarAt(Pat p, int i) {
+  exists(TI::TypePath tuple |
+    tuple = TI::TypePath::singleton(TI::inferType(p).getPositionalTypeParameter(0)) and
+    TI::inferType(p,
+      tuple.append(TI::TypePath::singleton(TI::inferType(p, tuple).getPositionalTypeParameter(i))))
+        .(T::DataType)
+        .getTypeItem() instanceof ScalarItem
+  )
+}
+
+/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
+private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
+  inferredItem(p) instanceof OptionEnum and
+  exists(TupleStructPat whole, IdentPat part, Expr source |
+    takesApart(whole, source) and
+    // The payload itself, or one of its parts if each that is more than a
+    // scalar is erased as well.
+    (
+      part = whole.getField(0)
+      or
+      exists(TuplePat parts, int i | parts = whole.getField(0) and part = parts.getField(i) |
+        not parts.getAField() instanceof RestPat and
+        forall(int other | exists(parts.getField(other)) and other != i |
+          holdsScalarAt(p, other) or callsOn(parts.getField(other), "zeroize")
+        )
+      )
+    ) and
+    wipe = callOn(part) and
+    wipe.getIdentifier().getText() = "zeroize"
+  |
+    source.(RefExpr).isMut() and source.(RefExpr).getExpr() = accessOf(p)
+    or
+    source.(MethodCallExpr).getIdentifier().getText() = ["as_mut", "iter_mut"] and
+    source.(MethodCallExpr).getReceiver() = accessOf(p)
+    or
+    part.isRef() and part.isMut() and source = accessOf(p)
+  )
+}
+
 /** Holds if `wipe` erases the local `p` binds by hand. */
 private predicate wipeOf(IdentPat p, MethodCallExpr wipe) {
   wipe.getIdentifier().getText() = "zeroize" and
   placeRoot(wipe.getReceiver()) = accessOf(p)
+  or
+  payloadWipe(p, wipe)
 }
 
 /**
@@ -452,6 +514,7 @@ module Secret<SecretPolicySig P> {
    */
   predicate coveredLocal(IdentPat p) {
     p = any(Variable v).getPat() and
+    not p.isRef() and
     not p = any(Function f).getParamList().getAParam().getPat() and
     not derivedFunction(enclosingFunction(p)) and
     localScope(enclosingFunction(p))
@@ -477,31 +540,98 @@ module Secret<SecretPolicySig P> {
    * `Copy` local handed to a type that erases passes a copy, so it too stays.
    */
   predicate keptLocal(Pat p) {
-    (copyTyped(p) or not movedOut(p)) and
+    (
+      copyTyped(p)
+      or
+      not (movedOut(p) or optionTaken(p))
+    ) and
     not wipedLocal(p) and
+    not payloadWipe(p, _) and
     not returnedLocal(p) and
     not (handedToWiper(accessOf(p)) and not copyTyped(p))
   }
 
   /**
+   * Holds if the `Option` that `p` binds hands its payload on: by a method that
+   * takes it, by `?`, or to what a pattern or another local binds.
+   */
+  private predicate optionTaken(Pat p) {
+    inferredItem(p) instanceof OptionEnum and
+    exists(Expr read | read = accessOf(p) |
+      exists(MethodCallExpr mc, SelfParam sp |
+        read = mc.getReceiver() and sp = mc.getStaticTarget().getSelfParam()
+      |
+        not sp.isRef() or mc.getIdentifier().getText() = "take"
+      )
+      or
+      read = any(TryExpr t).getExpr()
+      or
+      exists(Pat whole, IdentPat part | takesApart(whole, read) and whole = part.getParentNode*() |
+        // A part that is `Copy` leaves the rest where it was.
+        not part.isRef() and not copyTyped(part) and not scalarTyped(part)
+      )
+    )
+  }
+
+  /**
+   * Gets a path into the type of `p` that only carriers lie above: an `Option`,
+   * a tuple, or a `Result` inside one.
+   */
+  private TI::TypePath heldPath(Pat p) {
+    p = any(Variable v).getPat() and result.isEmpty()
+    or
+    exists(TI::TypePath outer, T::Type t |
+      outer = heldPath(p) and
+      t = TI::inferType(p, outer) and
+      result = outer.append(TI::TypePath::singleton(t.getPositionalTypeParameter(_)))
+    |
+      t instanceof T::TupleType
+      or
+      t.(T::DataType).getTypeItem() instanceof OptionEnum
+      or
+      not outer.isEmpty() and t.(T::DataType).getTypeItem() instanceof ResultEnum
+    )
+  }
+
+  /** Holds if `i` is a dependency type that owns storage nothing erases. */
+  private predicate unerasedItem(TypeItem i) {
+    not isWorkspaceFile(fileOf(i)) and
+    not wipesDirectly(i) and
+    not i instanceof ZeroizingStruct and
+    not i instanceof OptionEnum and
+    not i instanceof ResultEnum and
+    not i instanceof ScalarItem and
+    not i instanceof Builtins::TupleType
+  }
+
+  /** Holds if what `p` holds at `path` is built from a type that erases. */
+  private predicate erasesWithin(Pat p, TI::TypePath path) {
+    path = heldPath(p) and
+    exists(TI::TypePath below, TypeItem i |
+      i = TI::inferType(p, below).(T::DataType).getTypeItem() and
+      path.isPrefixOf(below) and
+      (i instanceof ZeroizingStruct or wipesDirectly(i))
+    )
+  }
+
+  /**
    * Holds if the local bound by `p` owns storage that nothing erases.
    *
-   * That is an array, or a dependency type not known to erase itself, `Vec`
-   * included. `Zeroizing`, `Option` and `Result` answer for their contents. A
-   * scalar has nothing worth erasing, and a borrow owns nothing.
+   * A carrier erases nothing itself and answers for each part of what it
+   * holds. A part that inference gives no type may be anything.
    */
   predicate neverWipes(Pat p) {
-    not borrowTyped(p) and
-    (
-      arrayTyped(p)
+    not borrowTyped(p) and unerasedItem(inferredItem(p))
+    or
+    exists(TI::TypePath path | path = heldPath(p) and not path.isEmpty() |
+      not exists(TI::inferType(p, path))
       or
-      exists(TypeItem t | t = inferredItem(p) |
-        not isWorkspaceFile(fileOf(t)) and
-        not wipesDirectly(t) and
-        not t instanceof ZeroizingStruct and
-        not t instanceof OptionEnum and
-        not t instanceof ResultEnum and
-        not scalarTyped(p)
+      exists(T::Type t | t = TI::inferType(p, path) and not erasesWithin(p, path) |
+        unerasedItem(t.(T::DataType).getTypeItem()) and
+        not t instanceof T::RefType and
+        not t instanceof T::PtrType
+        or
+        not t instanceof T::DataType
       )
     )
   }

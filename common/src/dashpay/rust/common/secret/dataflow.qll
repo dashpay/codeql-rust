@@ -134,12 +134,27 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /** Gets the tuple that `e` builds, in any nesting of `Ok` and `Some`. */
+  private TupleExpr builtTuple(Expr e) {
+    result = e
+    or
+    calledName(e) = ["Ok", "Some"] and
+    result = builtTuple(e.(CallExpr).getArgList().getArg(0))
+  }
+
   /** Holds if `e` is what the exposed function `f` returns as bare bytes. */
   predicate bareReturnSink(Expr e, Function f) {
     flowScope(f) and
     exposedFunction(f) and
     bareCarrier(f.getRetType().getTypeRepr()) and
-    returnsExpr(f, e)
+    exists(Expr returned | returnsExpr(f, returned) |
+      e = returned and not exists(builtTuple(returned))
+      or
+      // Only the fields that are bare, not a wrapped one beside them.
+      exists(int i | e = builtTuple(returned).getField(i) |
+        bareField(f.getRetType().getTypeRepr(), i)
+      )
+    )
   }
 
   /**
