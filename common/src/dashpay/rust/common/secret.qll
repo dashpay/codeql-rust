@@ -179,9 +179,11 @@ private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
 }
 
 /** Holds if `wipe` erases the local `p` binds by hand. */
-private predicate wipeOf(IdentPat p, MethodCallExpr wipe) {
-  wipe.getIdentifier().getText() = "zeroize" and
-  placeRoot(wipe.getReceiver()) = accessOf(p)
+private predicate wipeOf(IdentPat p, Expr wipe) {
+  wipe.(MethodCallExpr).getIdentifier().getText() = "zeroize" and
+  placeRoot(wipe.(MethodCallExpr).getReceiver()) = accessOf(p)
+  or
+  erasedByStep(p, wipe)
   or
   payloadWipe(p, wipe)
 }

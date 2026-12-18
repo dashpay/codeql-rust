@@ -39,8 +39,8 @@ pub struct PaddedKey {
     pub opad_key: hybrid_array::Array<u8, hybrid_array::sizes::U64>,
 } // $ Alert
 
-// Erases itself in `Drop` through a method not named `zeroize`.
-pub struct Erased([u8; 32]); // $ SPURIOUS: Alert
+// Erases itself in `Drop` through a method a row names as an erase.
+pub struct Erased([u8; 32]);
 
 impl Erased {
     fn non_secure_erase(&mut self) {
@@ -56,3 +56,33 @@ impl Drop for Erased {
 
 // Not a target and holds none.
 pub struct Public([u8; 32]);
+
+// The same, through a method that no row names.
+pub struct Unnamed([u8; 32]); // $ Alert
+
+impl Unnamed {
+    fn non_secure_erase(&mut self) {
+        self.0 = [0u8; 32];
+    }
+}
+
+impl Drop for Unnamed {
+    fn drop(&mut self) {
+        self.non_secure_erase();
+    }
+}
+
+// Calls the method that a row names by its path.
+pub struct ByPath([u8; 32]);
+
+impl ByPath {
+    fn non_secure_erase(&mut self) {
+        self.0 = [0u8; 32];
+    }
+}
+
+impl Drop for ByPath {
+    fn drop(&mut self) {
+        Self::non_secure_erase(self);
+    }
+}

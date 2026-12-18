@@ -11,6 +11,7 @@ import dashpay.rust.common.ast
 import dashpay.rust.common.paths
 import dashpay.rust.common.places
 import dashpay.rust.common.policy
+import dashpay.rust.common.secret.whole
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
@@ -51,6 +52,10 @@ predicate wipesSelf(TypeItem t) {
   or
   exists(Function d | d = methodOf(t, "Drop", "drop") |
     isWorkspaceFile(fileOf(d)) and callsZeroize(d)
+    or
+    dropErasesWhole(t, d)
+    or
+    callsEraseMethod(d) and not underCfg(d)
   )
 }
 
@@ -105,6 +110,8 @@ predicate zeroizingNew(Path p) {
 predicate wipesInBody(Function f) {
   callsZeroize(f)
   or
+  exists(IdentPat p | erasedByStep(p, _) and not scalarTyped(p) and enclosingFunction(p) = f)
+  or
   exists(PathExpr pe | pe.getEnclosingCallable() = f and zeroizingNew(pe.getPath()))
 }
 
@@ -121,9 +128,25 @@ private class EraseMethod extends ModelPath {
   EraseMethod() { allowEraseMethods(this) }
 }
 
+/** Holds if `d` starts by calling an erase that a row names, on `self`. */
+private predicate callsEraseMethod(Function d) {
+  exists(Call c, VariableAccess self |
+    c = d.getFunctionBody().getStmtList().getStatement(0).(ExprStmt).getExpr()
+    or
+    d.getFunctionBody().getStmtList().getNumberOfStatements() = 0 and
+    c = d.getFunctionBody().getStmtList().getTailExpr()
+  |
+    c.getStaticTarget() = itemOf(any(EraseMethod m)) and
+    self = [c.(MethodCallExpr).getReceiver(), c.(CallExpr).getArgList().getArg(0)] and
+    self.getVariable().getSelfParam() = d.getSelfParam()
+  )
+}
+
 /** Holds if the local bound by `p`, or part of it, is wiped by hand. */
 predicate wipedLocal(Pat p) {
   callsOn(p, "zeroize")
+  or
+  erasedByStep(p, _)
   or
   callOn(p).getStaticTarget() = itemOf(any(EraseMethod m))
   or
