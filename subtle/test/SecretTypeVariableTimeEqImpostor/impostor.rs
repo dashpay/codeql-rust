@@ -27,3 +27,30 @@ impl PartialEq for Shadowed {
         self.0.ct_eq(&other.0).into()
     }
 }
+
+pub trait Greater {
+    fn ct_gt(&self, other: &Self) -> subtle::Choice;
+}
+
+impl Greater for u64 {
+    fn ct_gt(&self, other: &Self) -> subtle::Choice {
+        subtle::Choice::from(u8::from(self > other))
+    }
+}
+
+// Orders through a `ct_gt` of its own, which no constant-time trait has.
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct OrderedImpostor(u64); // $ Alert
+
+impl PartialEq for OrderedImpostor {
+    fn eq(&self, other: &Self) -> bool {
+        subtle::ConstantTimeEq::ct_eq(&self.0, &other.0).into()
+    }
+}
+
+impl PartialOrd for OrderedImpostor {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        let gt = self.0.ct_gt(&other.0).unwrap_u8();
+        Some(gt.cmp(&0))
+    }
+}

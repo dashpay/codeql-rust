@@ -652,6 +652,12 @@ module Secret<SecretPolicySig P> {
     mayCompareInVariableTime(t)
   }
 
+  /** Holds if `t` can be ordered in a time that depends on its contents. */
+  predicate variableTimeSecretOrd(TypeItem t) {
+    comparedSecret(t) and
+    mayOrderInVariableTime(t)
+  }
+
   /**
    * Holds if `f`, a method of a secret type, answers a yes/no question about its
    * own bytes in variable time, using `how`.

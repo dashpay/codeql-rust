@@ -4,8 +4,8 @@
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
  * @id rust/subtle/secret-type-variable-time-eq
- * @name Secret type compares in variable time
- * @description A secret type must decide equality in constant time.
+ * @name Secret type compares or orders in variable time
+ * @description A secret type must decide equality and order in constant time.
  * @kind problem
  * @precision high
  * @problem.severity error
@@ -17,7 +17,10 @@ import rust
 
 from Locatable e, string message
 where
-  Secrets::variableTimeSecretEq(e) and
-  message = "secret type compares in variable time" and
+  (
+    Secrets::variableTimeSecretEq(e) and message = "secret type compares in variable time"
+    or
+    Secrets::variableTimeSecretOrd(e) and message = "secret type orders in variable time"
+  ) and
   not Secrets::ignoreLeakAt(e)
 select e, message
