@@ -77,7 +77,7 @@ abstract class ScopePath extends ModelPath {
 }
 
 /** Gets the item, module or crate `p` names. */
-private ItemNode scopeOf(ScopePath p) { result = aliased(prefixItem(p, segments(p) - 1)) }
+ItemNode scopeOf(ScopePath p) { result = aliased(prefixItem(p, segments(p) - 1)) }
 
 /** Gets what holds `i`: its parent, the `mod` that loads it or its crate. */
 private ItemNode holderOf(ItemNode i) {

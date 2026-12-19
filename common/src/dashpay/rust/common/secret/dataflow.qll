@@ -37,6 +37,15 @@ private class IgnoreSinkPath extends ItemPath {
   IgnoreSinkPath() { ignoreSinks(this, _) }
 }
 
+/** Holds if the `ignoreSinks` row `path`, `local` names no local there. */
+predicate strayLocalRow(string path, string local) {
+  exists(IgnoreSinkPath p, Function f | p = path and f = itemOf(p) |
+    ignoreSinks(p, local) and
+    workspaceRow(p) and
+    not exists(Variable v | v.getText() = local and enclosingFunction(v.getPat()) = f)
+  )
+}
+
 /**
  * Holds if the type at `path` is not treated as secret.
  *
@@ -62,6 +71,15 @@ extensible private predicate secretParameters(string path, string name);
 /** A path a `secretParameters` row names. */
 private class SecretParameterPath extends ScopePath {
   SecretParameterPath() { secretParameters(this, _) }
+}
+
+/** Holds if the `secretParameters` row `path`, `name` names no variable. */
+predicate strayVariableRow(string path, string name) {
+  exists(SecretParameterPath p | p = path and exists(itemWithin(p)) |
+    secretParameters(p, name) and
+    workspaceRow(p) and
+    not exists(Variable v | v.getText() = name and enclosingFunction(v.getPat()) = itemWithin(p))
+  )
 }
 
 /** Holds if `v` is a variable that a `secretParameters` row names. */

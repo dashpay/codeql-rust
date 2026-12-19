@@ -44,6 +44,16 @@ predicate unresolvedRow(Locatable site, string message) {
   exists(ModelPath p | crateMissing(p) |
     site = firstSource() and message = fmt("model row `{0}` names no crate here", p)
   )
+  or
+  exists(ScopePath p, string name | strayVariableRow(p, name) |
+    site = siteOf(scopeOf(p)) and
+    message = fmt("model row `{0}` names no variable `{1}`", p, name)
+  )
+  or
+  exists(ModelPath p, string local | strayLocalRow(p, local) |
+    site = siteOf(itemOf(p)) and
+    message = fmt("model row `{0}` names no local `{1}`", p, local)
+  )
 }
 
 /** Gets a source file of the workspace. */
