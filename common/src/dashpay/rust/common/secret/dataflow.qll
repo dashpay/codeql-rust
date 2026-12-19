@@ -57,6 +57,76 @@ private class IgnoredType extends ModelPath {
  */
 extensible private predicate secretVariables(string name);
 
+/**
+ * Holds if the parameter `name` of the function at `path` carries a secret,
+ * for the constant-time rule. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate secretParameters(string path, string name);
+
+/** A path a `secretParameters` row names. */
+private class SecretParameterPath extends ModelPath {
+  SecretParameterPath() { secretParameters(this, _) }
+}
+
+/**
+ * Holds if the function at `path`, or every method of the type at `path`,
+ * must decide no branch, loop bound or index on a secret, as must the
+ * workspace functions it calls. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate constantTimeTargets(string path);
+
+/** A path a `constantTimeTargets` row names. */
+private class ConstantTimeTargetPath extends ModelPath {
+  ConstantTimeTargetPath() { constantTimeTargets(this) }
+}
+
+/**
+ * Holds if the item at `path` carries a secret: a type in each of its values,
+ * a function in what it returns. Rows live in `defaults.model.yml`.
+ */
+extensible private predicate secretValues(string path);
+
+/** A path a `secretValues` row names. */
+private class SecretValuePath extends ModelPath {
+  SecretValuePath() { secretValues(this) }
+}
+
+/** Holds if `t` is a type a `secretValues` row names. */
+private predicate secretValueType(TypeItem t) { t = itemOf(any(SecretValuePath p)) }
+
+/**
+ * Holds if `e` is a value of a type, or a borrow of one, or the result of a
+ * call to a function or an impl of a trait function, that a `secretValues`
+ * row names.
+ *
+ * The impls of a named type build its values from nothing secret, but what
+ * they are handed is as secret as anywhere else.
+ */
+private predicate modeledSecret(Expr e) {
+  exists(TypeItem t | t = borrowedItem(e) |
+    secretValueType(t) and
+    (
+      not enclosingFunction(e) = implItem(any(Impl i | i.getSelf() = t))
+      or
+      handedIn(e)
+    )
+  )
+  or
+  exists(Function f, Function g |
+    f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
+  |
+    f = g or f.implements(g)
+  )
+}
+
+/** Holds if `e` reads `self` or a parameter of the function it is in. */
+private predicate handedIn(VariableAccess e) {
+  exists(Function f, Variable v | f = enclosingFunction(e) and v = e.getVariable() |
+    v.getSelfParam() = f.getSelfParam() or
+    v.getPat() = f.getParamList().getAParam().getPat()
+  )
+}
+
 /** Secret flow sources, sinks, barriers and steps under the policy `P`. */
 module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
@@ -70,6 +140,17 @@ module SecretFlow<SecretPolicySig P> {
   predicate flowScope(Function f) {
     P::enforcedFile(fileOf(f)) and
     holdsSecrets(fileOf(f)) and
+    not isTestCode(f)
+  }
+
+  /**
+   * Holds if `f` is covered by the constant-time rule.
+   *
+   * A crate that keeps its secrets in plain slices declares no secret type,
+   * so the rows that name its secrets decide what flows, not its types.
+   */
+  predicate controlScope(Function f) {
+    P::enforcedFile(fileOf(f)) and
     not isTestCode(f)
   }
 
@@ -96,6 +177,16 @@ module SecretFlow<SecretPolicySig P> {
   /** Holds if `va` reads a variable that a `secretVariables` row names. */
   private predicate secretVariable(VariableAccess va) {
     secretVariables(va.getVariable().getText()) and flowScope(enclosingFunction(va))
+  }
+
+  /** Holds if `va` reads a parameter that a `secretParameters` row names. */
+  private predicate secretParameter(VariableAccess va) {
+    controlScope(enclosingFunction(va)) and
+    exists(SecretParameterPath p, Function f |
+      f = itemOf(p) and
+      secretParameters(p, va.getVariable().getText()) and
+      va.getVariable().getPat() = f.getParamList().getAParam().getPat()
+    )
   }
 
   /**
@@ -333,6 +424,155 @@ module SecretFlow<SecretPolicySig P> {
 
   /** Flow from values declared secret to places that do not erase them. */
   module Declared = DataFlow::Global<DeclaredSecretFlowConfig>;
+
+  /**
+   * Holds if `f` is a function a `constantTimeTargets` row names, a method of
+   * a type one names, or a workspace function one of those calls, at any
+   * depth.
+   */
+  private predicate targetedConstantTime(Function f) {
+    exists(Item target | target = itemOf(any(ConstantTimeTargetPath p)) |
+      f = target
+      or
+      exists(Impl i | i.getSelf() = target and f = implItem(i))
+    )
+    or
+    P::enforcedFile(fileOf(f)) and
+    exists(InvocationExpr c | c.getResolvedTarget() = f |
+      targetedConstantTime(enclosingFunction(c))
+    )
+  }
+
+  /**
+   * Holds if `f` must decide no branch, loop bound or index on a secret.
+   *
+   * That is a function of a constant-time crate, or one a
+   * `constantTimeTargets` row reaches.
+   */
+  predicate constantTimeScope(Function f) {
+    P::constantTimeFile(fileOf(f)) or targetedConstantTime(f)
+  }
+
+  /**
+   * Holds if `e` decides control flow or a memory address.
+   *
+   * That is the condition of an `if` or a `while`, the scrutinee or a guard
+   * of a `match`, an index, or the bound of a `for` over a range. A secret
+   * there shows in the time or the cache lines an operation takes.
+   */
+  predicate decidesControl(Expr e) {
+    controlScope(enclosingFunction(e)) and
+    constantTimeScope(enclosingFunction(e)) and
+    not comparesSecretType(enclosingFunction(e)) and
+    (
+      e = any(IfExpr ie).getCondition()
+      or
+      e = any(WhileExpr we).getCondition()
+      or
+      e = any(MatchExpr me).getScrutinee()
+      or
+      e = any(MatchArm ma).getGuard().getCondition()
+      or
+      e = any(IndexExpr ie).getIndex()
+      or
+      e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
+    )
+  }
+
+  /**
+   * Holds if `f` compares or orders a secret type. The equality rule reports
+   * those, by their shape.
+   */
+  private predicate comparesSecretType(Function f) {
+    exists(TypeItem t | S::comparedSecret(t) |
+      f = methodOf(t, ["PartialEq", "PartialOrd", "Ord"], ["eq", "ne", "partial_cmp", "cmp"])
+    )
+  }
+
+  /** Holds if `va` reads a variable that a `secretVariables` row names. */
+  private predicate controlVariable(VariableAccess va) {
+    secretVariables(va.getVariable().getText()) and controlScope(enclosingFunction(va))
+  }
+
+  /**
+   * Tracks secret material into what decides control flow or an address.
+   *
+   * A scalar taken from a secret stays secret here, as a branch on a bit or a
+   * digit of a key reveals it. Only a conversion into a public workspace type,
+   * such as a point, declassifies.
+   */
+  module SecretControlConfig implements DataFlow::ConfigSig {
+    predicate isSource(DataFlow::Node n) {
+      secretRead(n.asExpr())
+      or
+      controlVariable(n.asExpr())
+      or
+      secretParameter(n.asExpr())
+      or
+      zeroizingTyped(n.asExpr())
+      or
+      modeledSecret(n.asExpr()) and controlScope(enclosingFunction(n.asExpr()))
+    }
+
+    predicate isSink(DataFlow::Node n) {
+      decidesControl(n.asExpr()) and not auditedSink(n.asExpr())
+    }
+
+    predicate isBarrier(DataFlow::Node n) {
+      isTestCode(n.asExpr())
+      or
+      n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
+      or
+      exists(TypeItem t | t = inferredItem(n.asExpr()) |
+        isWorkspaceFile(fileOf(t)) and
+        not S::secretType(t) and
+        not secretValueType(t) and
+        not wipesDirectly(t)
+        or
+        not isWorkspaceFile(fileOf(t)) and
+        t = itemOf(any(IgnoredType p))
+      ) and
+      // A row that names the value itself outranks what its type says.
+      not controlVariable(n.asExpr()) and
+      not secretParameter(n.asExpr())
+    }
+
+    predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
+      SecretFlowConfig::isAdditionalFlowStep(a, b)
+      or
+      // A method result depends on a secret receiver or argument, comparisons
+      // and bit tests included. `publicOutcome` names the methods whose result
+      // is public, such as a length or whether an operation failed.
+      exists(MethodCallExpr mc | b.asExpr() = mc |
+        a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
+        not mc.getIdentifier().getText() = publicOutcome()
+      )
+      or
+      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
+      or
+      exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
+      or
+      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      or
+      b.asExpr().(CastExpr).getExpr() = a.asExpr()
+      or
+      // A range is as secret as where it starts or ends.
+      a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
+    }
+  }
+
+  /** Gets the name of a method whose result is public whatever its input. */
+  string publicOutcome() {
+    result = ["len", "is_empty", "capacity", "is_ok", "is_err", "is_some", "is_none"]
+  }
+
+  /** Flow from secret material to what decides control flow or an address. */
+  module Control = TaintTracking::Global<SecretControlConfig>;
+
+  /** Holds if secret material decides the control flow or address at `e`. */
+  predicate secretControlEscape(Expr e) {
+    exists(DataFlow::Node sink | e = sink.asExpr() | Control::flowTo(sink))
+  }
 
   /**
    * Holds if a value declared secret reaches `sink` from a source in the same

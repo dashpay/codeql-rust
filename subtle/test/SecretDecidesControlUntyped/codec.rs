@@ -1,0 +1,38 @@
+// A crate that keeps its secret in a plain slice, with no type to declare.
+
+const Q: u16 = 3329;
+
+fn decode(bytes: &[u8], out: &mut [u16]) {
+    for i in 0..out.len() {
+        out[i] = u16::from(bytes[2 * i]) | (u16::from(bytes[2 * i + 1]) << 8);
+    }
+}
+
+// Rejects a key by whether any of its coefficients is out of range.
+pub fn encode(ek: &[u8]) -> Result<u16, ()> {
+    let mut t = [0u16; 4];
+    let t = &mut t[..];
+    decode(ek, t);
+    if t.iter().any(|&c| c >= Q) { // $ Alert
+        return Err(());
+    }
+    Ok(t[0])
+}
+
+// Branches on a parameter a row names for this function alone.
+pub fn decapsulate(dk: &[u8]) -> u8 {
+    if dk[0] & 1 == 1 { 1 } else { 0 } // $ Alert
+}
+
+// A parameter of the same name in another function is public.
+pub fn checksum(dk: &[u8]) -> u8 {
+    if dk[0] & 1 == 1 { 1 } else { 0 }
+}
+
+// A plain word of the workspace, secret here by a row naming the parameter.
+pub struct Word(pub u64);
+
+// Branches on a bit of that parameter.
+pub fn check(x: Word) -> u8 {
+    if x.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
