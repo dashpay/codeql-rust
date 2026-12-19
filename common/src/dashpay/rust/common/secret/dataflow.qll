@@ -336,8 +336,7 @@ module SecretFlow<SecretPolicySig P> {
    * is an argument to a call whose callee cannot answer for it, the receiver
    * of a method that consumes it, or an operand of an operator.
    */
-  predicate copiedOutOfWiper(PrefixExpr e) {
-    e.getOperatorName() = "*" and
+  predicate copiedOutOfWiper(DerefExpr e) {
     inferredItem(e.getExpr()) instanceof ZeroizingStruct and
     flowScope(enclosingFunction(e)) and
     not scalarTyped(e) and
@@ -360,8 +359,7 @@ module SecretFlow<SecretPolicySig P> {
    * That compiles to `memcmp`, which stops at the first mismatch.
    */
   predicate comparedInVariableTime(Expr e) {
-    exists(BinaryExpr be |
-      be.getOperatorName() = ["==", "!="] and
+    exists(EqualityOperation be |
       e = [be.getLhs(), be.getRhs()] and
       (arrayTyped(e) or S::bytesExpr(e) or e instanceof IndexExpr) and
       flowScope(enclosingFunction(be))
@@ -396,8 +394,7 @@ module SecretFlow<SecretPolicySig P> {
       b.asExpr().(TryExpr).getExpr() = a.asExpr()
       or
       // A dereference copies what the borrow points at, `*tweak`.
-      b.asExpr().(PrefixExpr).getOperatorName() = "*" and
-      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      b.asExpr().(DerefExpr).getExpr() = a.asExpr()
       or
       // A view of or copy taken from a secret value is the value.
       exists(MethodCallExpr mc |
@@ -538,7 +535,7 @@ module SecretFlow<SecretPolicySig P> {
       )
       or
       // `&&` and `||` decide whether their right side runs at all.
-      e = any(BinaryExpr be | be.getOperatorName() = ["&&", "||"]).getLhs()
+      e = any(BinaryLogicalOperation be).getLhs()
       or
       exists(BinaryExpr be |
         be.getOperatorName() = ["/", "%", "/=", "%="] and
@@ -772,7 +769,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Holds if `e` copies secret material out of `Zeroizing` by value. */
-  predicate copiedOutEscape(PrefixExpr e) { secretReaches(e) and copiedOutOfWiper(e) }
+  predicate copiedOutEscape(DerefExpr e) { secretReaches(e) and copiedOutOfWiper(e) }
 
   /** Holds if `e` is secret material compared with an early-exit operator. */
   predicate variableTimeCompareEscape(Expr e) { secretReaches(e) and comparedInVariableTime(e) }
