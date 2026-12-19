@@ -30,16 +30,30 @@ private Locatable siteOf(ItemNode n) {
   exists(result.getFile().getRelativePath())
 }
 
-/** Holds if a model row names nothing, which `message` says at `site`. */
+/**
+ * Holds if a model row names nothing, which `message` says at `site`.
+ *
+ * A row for a crate this database lacks has no place in the source, so the
+ * first file stands in for it.
+ */
 predicate unresolvedRow(Locatable site, string message) {
   exists(ModelPath p | danglingRow(p) |
     site = siteOf(parentOfPath(p)) and message = fmt("model row `{0}` names no item", p)
+  )
+  or
+  exists(ModelPath p | crateMissing(p) |
+    site = firstSource() and message = fmt("model row `{0}` names no crate here", p)
   )
 }
 
 /** Gets a source file of the workspace. */
 private File workspaceSource() {
   isWorkspaceFile(result) and exists(SourceFile s | s.getFile() = result)
+}
+
+/** Gets the first source file of the workspace, by path. */
+private SourceFile firstSource() {
+  result.getFile() = min(File f | f = workspaceSource() | f order by f.getRelativePath())
 }
 
 /** Gets the number of source files of the workspace that `pattern` matches. */
@@ -55,7 +69,7 @@ private int matched(string pattern) {
  * A row has no place in the source, so the first file stands in for it.
  */
 predicate unmatchedPathRow(SourceFile site, string message) {
-  site.getFile() = min(File f | f = workspaceSource() | f order by f.getRelativePath()) and
+  site = firstSource() and
   exists(string pattern |
     matched(pattern) = 0 and message = fmt("path row `{0}` matches no file", pattern)
     or

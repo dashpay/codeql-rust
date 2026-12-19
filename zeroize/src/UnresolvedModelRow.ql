@@ -5,8 +5,8 @@
  *
  * @id rust/zeroize/unresolved-model-row
  * @name Model row names no item
- * @description A data extension row of the secret rules that names a module
- *              of the workspace must name an item that exists in it.
+ * @description A data extension row of the secret rules must name a crate
+ *              of the database, and an item that exists in a workspace one.
  * @kind problem
  * @precision high
  * @problem.severity error
