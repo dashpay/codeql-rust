@@ -27,7 +27,7 @@ extensions:
       extensible: erasingTypes
     data: []
 
-  # Dependency types that serve as raw storage
+  # Dependency types that serve as raw storage, but deref to no slice.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: storageTypes
