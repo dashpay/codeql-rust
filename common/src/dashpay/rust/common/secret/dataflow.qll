@@ -613,6 +613,8 @@ module SecretFlow<SecretPolicySig P> {
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
       SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      // The flow follows a workspace method that a view is named after.
+      not isWorkspaceFile(fileOf(b.asExpr().(MethodCallExpr).getStaticTarget())) and
       // A buffer an opaque call writes holds the secret only after the call.
       not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
         not readAfterLending(call, b.asExpr())

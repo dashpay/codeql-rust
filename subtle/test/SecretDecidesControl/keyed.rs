@@ -7,6 +7,24 @@ impl Key {
         if self.0 & 1 != 0 { 1 } else { 0 } // $ Alert
     }
 
+    // Branches on a byte of a view that holds none of the key.
+    pub fn zeroes(&self) -> u64 {
+        if self.to_bytes()[0] == 0 { 1 } else { 0 }
+    }
+
+    // Branches on a byte of a view of the key.
+    pub fn low_byte(&self) -> u64 {
+        if self.as_bytes()[0] == 0 { 1 } else { 0 } // $ Alert
+    }
+
+    fn to_bytes(&self) -> [u8; 8] {
+        [0; 8]
+    }
+
+    fn as_bytes(&self) -> [u8; 8] {
+        self.0.to_le_bytes()
+    }
+
     // Branches on a key it builds from a public number.
     pub fn odd(n: u64) -> u64 {
         let k = Key(n);
