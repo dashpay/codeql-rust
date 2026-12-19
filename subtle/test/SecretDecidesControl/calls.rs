@@ -26,6 +26,16 @@ impl Scalar {
         if Limbs([self.0[0], self.0[1]]).low() > 2 { 1 } else { 0 } // $ Alert
     }
 
+    // Compares what an operator of its own fixes, whatever the limb.
+    pub fn differs(&self) -> u64 {
+        if self.0[0] - Limbs([0, 0]) > 1 { 1 } else { 0 }
+    }
+
+    // Compares the sum an operator of its own takes of a limb.
+    pub fn sums(&self) -> u64 {
+        if self.0[0] + Limbs([0, 0]) > 1 { 1 } else { 0 } // $ Alert
+    }
+
     // Compares what a dependency's method computes from a limb.
     pub fn rotates(&self) -> u64 {
         if self.0[0].rotate_left(3) > 2 { 1 } else { 0 } // $ Alert
@@ -51,5 +61,23 @@ impl Limbs {
     // Returns the first limb.
     fn low(&self) -> u64 {
         self.0[0]
+    }
+}
+
+impl core::ops::Sub<Limbs> for u64 {
+    type Output = u64;
+
+    // Ignores both sides, so returns nothing of them.
+    fn sub(self, _: Limbs) -> u64 {
+        2
+    }
+}
+
+impl core::ops::Add<Limbs> for u64 {
+    type Output = u64;
+
+    // Adds the first limb.
+    fn add(self, rhs: Limbs) -> u64 {
+        self.wrapping_add(rhs.0[0])
     }
 }
