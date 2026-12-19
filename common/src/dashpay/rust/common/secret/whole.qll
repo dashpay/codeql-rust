@@ -414,7 +414,7 @@ private TypeRepr erasedField(Function f) {
  * by calling a method of `t` that does.
  */
 predicate dropErasesWhole(TypeItem t, Function d) {
-  d = methodOf(t, "Drop", "drop") and
+  d = methodOf(t, "core::ops::drop::Drop", "drop") and
   not underCfg(d) and
   (
     erasesFields(t, d)

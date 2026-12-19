@@ -53,7 +53,8 @@ predicate unsoundFlatWipe(CallExpr c) {
   not isTestCode(c) and
   calledName(c) = "zeroize_flat_type" and
   not (
-    c.getEnclosingCallable() = methodOf(any(Struct s | plainDataStruct(s)), "Drop", "drop") and
+    c.getEnclosingCallable() =
+      methodOf(any(Struct s | plainDataStruct(s)), "core::ops::drop::Drop", "drop") and
     c.getArgList().getArg(0).toString() = "self"
   )
 }
