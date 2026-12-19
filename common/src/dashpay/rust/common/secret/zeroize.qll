@@ -198,7 +198,9 @@ predicate wipesSelf(TypeItem t) {
 /**
  * Holds if the dependency type at `path` erases itself on drop.
  *
- * The extractor leaves dependency bodies out. Rows live in `defaults.model.yml`.
+ * The extractor leaves dependency bodies out, so a type that erases in its
+ * `Drop` and declares no marker needs a row. Rows live in
+ * `defaults.model.yml`.
  */
 extensible predicate erasingTypes(string path);
 
@@ -207,8 +209,30 @@ private class ErasingType extends ModelPath {
   ErasingType() { erasingTypes(this) }
 }
 
-/** Holds if the dependency type `t` erases itself on drop. */
-predicate externalWiper(TypeItem t) { t = itemOf(any(ErasingType p)) }
+/**
+ * Holds if the dependency type `t` erases itself on drop.
+ *
+ * It implements `ZeroizeOnDrop` whatever it holds, or a row names it. An impl
+ * that asks the same of a parameter, as `Option` does, promises nothing.
+ */
+predicate externalWiper(TypeItem t) {
+  t = itemOf(any(ErasingType p))
+  or
+  not isWorkspaceFile(fileOf(t)) and
+  exists(Impl i | i.getSelf() = t and isZeroizeOnDrop(i.getTrait()) |
+    not exists(TypeBound b | isZeroizeOnDrop(boundTrait(b)) |
+      b.getParentNode+() = [i.getGenericParamList().(AstNode), i.getWhereClause()]
+    )
+  )
+}
+
+/** Holds if `t` is the `ZeroizeOnDrop` trait of the `zeroize` crate. */
+private predicate isZeroizeOnDrop(Trait t) { t.getCanonicalPath() = "zeroize::ZeroizeOnDrop" }
+
+/** Gets the trait the bound `b` names. */
+private Trait boundTrait(TypeBound b) {
+  result = resolvePath(b.getTypeRepr().(PathTypeRepr).getPath())
+}
 
 /**
  * Holds if the dependency type at `path` is raw storage, as an array is.

@@ -20,7 +20,8 @@ extensions:
       extensible: constantTimeTypes
     data: []
 
-  # Dependency types that erase themselves on drop.
+  # Dependency types that erase themselves on drop, but implement no
+  # `ZeroizeOnDrop` to say so.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: erasingTypes
