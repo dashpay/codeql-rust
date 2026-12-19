@@ -1,4 +1,4 @@
-name: testing/zeroize-secret-returned-as-bare-bytes-rows
+name: testing/zeroize-secret-flows-untyped
 extractor: rust
 tests: .
 dataExtensions:
