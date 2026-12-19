@@ -83,3 +83,46 @@ pub mod inner {
 pub fn mix(nonce: u8) -> u8 {
     if nonce & 1 == 1 { 1 } else { 0 }
 }
+
+// Searches a password, stopping at the first match.
+pub fn has_digit(pw: &str) -> bool {
+    pw.contains('7') // $ Alert
+}
+
+// Branches on a bit of a copy of a parameter a row names.
+pub fn check_copy(x: Word) -> u8 {
+    let y = x;
+    if y.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
+// A point of the workspace, public though made from a secret.
+pub struct Point(pub u64);
+
+impl Point {
+    fn mul_base(w: &Word) -> Point {
+        Point(w.0.wrapping_mul(7))
+    }
+}
+
+// Branches on a point made from a parameter a row names.
+pub fn commit(x: Word) -> u8 {
+    let p = Point::mul_base(&x);
+    if p.0 & 1 != 0 { 1 } else { 0 }
+}
+
+// Draws a word, secret by a row naming the function.
+pub fn draw_word() -> Word {
+    Word(7)
+}
+
+// Branches on a bit of a drawn word.
+pub fn drawn() -> u8 {
+    let w = draw_word();
+    if w.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
+// Branches on a point made from a drawn word.
+pub fn drawn_point() -> u8 {
+    let p = Point::mul_base(&draw_word());
+    if p.0 & 1 != 0 { 1 } else { 0 }
+}
