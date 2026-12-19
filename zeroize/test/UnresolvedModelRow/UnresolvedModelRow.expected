@@ -1,6 +1,8 @@
 | crates.rs:1:1:3:29 | SourceFile | model row `no-crate::Item` names no crate here |
 | crates.rs:1:1:3:29 | SourceFile | model row `nocrate::Item` names no crate here |
 | rows.rs:1:1:5:1 | mod nested | model row `test::rows::nested::Absent` names no item |
-| rows.rs:1:1:10:31 | SourceFile | model row `test::rows::Absent` names no item |
-| rows.rs:1:1:10:31 | SourceFile | model row `test::rows::nestde` names no item |
+| rows.rs:1:1:16:31 | SourceFile | model row `test::rows::Absent` names no item |
+| rows.rs:1:1:16:31 | SourceFile | model row `test::rows::nestde` names no item |
 | rows.rs:7:1:8:22 | struct Suppressed | model row `test::rows::Suppressed::gone` names no item |
+| rows.rs:10:1:14:1 | fn helper | model row `test::rows::helper` names no local `stagde` |
+| rows.rs:10:1:14:1 | fn helper | model row `test::rows::helper` names no variable `sede` |
