@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   unsoundFlatWipe(e) and
   message = "zeroize_flat_type outside a plain-data struct's Drop may leave an invalid value" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/unsound-flat-wipe")
 select e, message

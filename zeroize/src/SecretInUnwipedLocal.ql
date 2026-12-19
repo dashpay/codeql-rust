@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   (Secrets::keptDependencySecret(e) or Flow::unwipedLocalEscape(e)) and
   message = "secret material is held in a local that never wipes" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-in-unwiped-local")
 select e, message

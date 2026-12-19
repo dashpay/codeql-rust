@@ -22,5 +22,5 @@ where
     or
     Secrets::variableTimeSecretOrd(e) and message = "secret type orders in variable time"
   ) and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/subtle/secret-type-variable-time-eq")
 select e, message

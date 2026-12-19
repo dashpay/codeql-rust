@@ -74,15 +74,16 @@ predicate stopsEarly(Function f, string how) {
 }
 
 /**
- * Holds if leaks in the function or type at `path` are ignored until fixed.
+ * Holds if what the rule `rule` finds in the function or type at `path` is
+ * ignored until fixed. A rule is a query id, and an empty one stands for all.
  *
  * Rows live in `defaults.model.yml`.
  */
-extensible predicate ignoreLeak(string path);
+extensible predicate ignoreLeak(string path, string rule);
 
 /** A path an `ignoreLeak` row names. */
 private class IgnoreLeakPath extends ModelPath {
-  IgnoreLeakPath() { ignoreLeak(this) }
+  IgnoreLeakPath() { ignoreLeak(this, _) }
 }
 
 /**
@@ -683,15 +684,18 @@ module Secret<SecretPolicySig P> {
   }
 
   /**
-   * Holds if leaks reported at `l` are ignored.
+   * Holds if what the rule `rule` reports at `l` is ignored.
    *
    * Either `l` is the item, or it sits in the function, that an `ignoreLeak`
-   * row names.
+   * row for that rule, or for every rule, names.
    */
-  predicate ignoreLeakAt(Locatable l) {
-    exists(Function f | f = l or f = enclosingFunction(l) | f = itemOf(any(IgnoreLeakPath p)))
-    or
-    l.(TypeItem) = itemOf(any(IgnoreLeakPath p))
+  bindingset[rule]
+  predicate ignoreLeakAt(Locatable l, string rule) {
+    exists(IgnoreLeakPath p | ignoreLeak(p, ["", rule]) |
+      exists(Function f | f = l or f = enclosingFunction(l) | f = itemOf(p))
+      or
+      l.(TypeItem) = itemOf(p)
+    )
   }
 
   /** Holds if `f` is covered by the rules over locals. */

@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   Flow::copiedOutEscape(e) and
   message = "secret material is copied out of `Zeroizing` by value" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-copied-out-of-zeroizing")
 select e, message
