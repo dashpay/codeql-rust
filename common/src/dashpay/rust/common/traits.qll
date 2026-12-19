@@ -19,7 +19,7 @@ private Path writtenTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).g
  * still reports the trait's own name, falling back to the written path when
  * the trait lives in a crate the extractor did not resolve.
  */
-string implTraitName(Impl i) {
+private string implTraitName(Impl i) {
   result = nameOf(i.getTrait())
   or
   not exists(i.getTrait()) and

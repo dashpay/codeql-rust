@@ -200,7 +200,7 @@ predicate wipesSelf(TypeItem t) {
  * `Drop` and declares no marker needs a row. Rows live in
  * `defaults.model.yml`.
  */
-extensible predicate erasingTypes(string path);
+extensible private predicate erasingTypes(string path);
 
 /** A path an `erasingTypes` row names. */
 private class ErasingType extends TypePath {
@@ -214,7 +214,7 @@ private class ErasingType extends TypePath {
  * `Zeroize` and `Drop`, or a row names it. An impl that asks the same of a
  * parameter, as `Option` does, promises nothing.
  */
-predicate externalWiper(TypeItem t) {
+private predicate externalWiper(TypeItem t) {
   t = itemOf(any(ErasingType p))
   or
   not isWorkspaceFile(fileOf(t)) and
@@ -250,7 +250,7 @@ private Trait boundTrait(TypeBound b) {
  * It erases nothing on drop, and a secret in it is the holder's to erase. A
  * type that derefs to a slice needs no row. Rows live in `defaults.model.yml`.
  */
-extensible predicate storageTypes(string path);
+extensible private predicate storageTypes(string path);
 
 /** A path a `storageTypes` row names. */
 private class StorageType extends TypePath {
@@ -299,7 +299,7 @@ predicate zeroizingNew(Path p) {
  * This covers erases that are not named `zeroize`. Rows live in
  * `defaults.model.yml`.
  */
-extensible predicate allowEraseMethods(string path);
+extensible private predicate allowEraseMethods(string path);
 
 /** A path an `allowEraseMethods` row names. */
 private class EraseMethod extends FunctionPath {

@@ -47,7 +47,7 @@ private Struct workspaceStruct(TypeRepr tr) {
  * spared. An enum tag, a reference, a `Vec` or a `Box` may not survive being
  * zeroed.
  */
-predicate zeroInvalidRepr(TypeRepr tr) {
+private predicate zeroInvalidRepr(TypeRepr tr) {
   not scalarRepr(tr) and
   not tr instanceof ArrayTypeRepr and
   not exists(workspaceStruct(tr))

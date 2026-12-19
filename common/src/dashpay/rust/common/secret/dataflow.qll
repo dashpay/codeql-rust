@@ -20,6 +20,7 @@ import dashpay.rust.common.types
 import rust
 import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
+private import codeql.rust.controlflow.ControlFlowGraph
 private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
 private import codeql.rust.internal.PathResolution
@@ -204,7 +205,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Holds if `f` is covered by the secret flow rules. */
-  predicate flowScope(Function f) {
+  private predicate flowScope(Function f) {
     P::enforcedFile(fileOf(f)) and
     holdsSecrets(fileOf(f)) and
     not isTestCode(f)
@@ -216,7 +217,7 @@ module SecretFlow<SecretPolicySig P> {
    * A crate that keeps its secrets in plain slices declares no secret type,
    * so the rows that name its secrets decide what flows, not its types.
    */
-  predicate controlScope(Function f) {
+  private predicate controlScope(Function f) {
     P::enforcedFile(fileOf(f)) and
     not isTestCode(f)
   }
@@ -258,7 +259,7 @@ module SecretFlow<SecretPolicySig P> {
    * riding along with the bytes. A type that only erases, like a scratch
    * buffer, stages public data too and is no source.
    */
-  predicate secretRead(Expr e) {
+  private predicate secretRead(Expr e) {
     exists(FieldExpr fe, TypeRepr fr, TypeItem t |
       fe = e and
       t = fieldOwner(fe, fr) and
@@ -400,7 +401,7 @@ module SecretFlow<SecretPolicySig P> {
    * `let Key(bytes) = key` or `let Named { bytes, .. } = named` do, or a part
    * of it a tuple pattern within takes.
    */
-  predicate secretBinding(IdentPat p) {
+  private predicate secretBinding(IdentPat p) {
     exists(Pat field, TypeRepr fr, TypeItem t |
       boundField(field, fr) and
       fr = writtenFieldType(t) and
@@ -436,7 +437,7 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `e` converts secret material into a non-secret workspace type or a
    * scalar, which the type system declares public.
    */
-  predicate declassified(Expr e) { scalarTyped(e) or publicTyped(e) }
+  private predicate declassified(Expr e) { scalarTyped(e) or publicTyped(e) }
 
   /**
    * Holds if `e` is of a workspace type that neither holds a secret nor erases,
@@ -463,7 +464,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Holds if `e` is what `f` returns as bare bytes. */
-  predicate bareReturnSink(Expr e, Function f) {
+  private predicate bareReturnSink(Expr e, Function f) {
     flowScope(f) and
     bareCarrier(f.getRetType().getTypeRepr()) and
     exists(Expr returned | returnsExpr(f, returned) |
@@ -480,7 +481,7 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `e` fills the local `p` binds, at its `let` initializer or through
    * an access, and that local stays put and is never erased.
    */
-  predicate bareLocalSink(Expr e, IdentPat p) {
+  private predicate bareLocalSink(Expr e, IdentPat p) {
     S::coveredLocal(p) and
     flowScope(enclosingFunction(p)) and
     e = [any(LetStmt s | s.getPat() = p).getInitializer(), accessOf(p).(Expr)] and
@@ -522,7 +523,7 @@ module SecretFlow<SecretPolicySig P> {
    * is an argument to a call whose callee cannot answer for it, the receiver
    * of a method that consumes it, or an operand of an operator.
    */
-  predicate copiedOutOfWiper(DerefExpr e) {
+  private predicate copiedOutOfWiper(DerefExpr e) {
     inferredItem(e.getExpr()) instanceof ZeroizingStruct and
     flowScope(enclosingFunction(e)) and
     not scalarTyped(e) and
@@ -544,7 +545,7 @@ module SecretFlow<SecretPolicySig P> {
    *
    * That compiles to `memcmp`, which stops at the first mismatch.
    */
-  predicate comparedInVariableTime(Expr e) {
+  private predicate comparedInVariableTime(Expr e) {
     exists(EqualityOperation be |
       e = [be.getLhs(), be.getRhs()] and
       (arrayTyped(e) or S::bytesExpr(e) or e instanceof IndexExpr) and
@@ -556,7 +557,7 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `e` is searched by an adapter that stops at the first item that
    * settles it, such as `all` or `contains`, or is what a search looks for.
    */
-  predicate searchedInVariableTime(Expr e) {
+  private predicate searchedInVariableTime(Expr e) {
     exists(MethodCallExpr mc | shortCircuits(mc) |
       e = mc.getReceiver()
       or
@@ -577,7 +578,7 @@ module SecretFlow<SecretPolicySig P> {
    * dereference, a view, a field or an opaque call. Taint tracking reads
    * elements on its own.
    */
-  predicate secretStep(DataFlow::Node a, DataFlow::Node b) {
+  private predicate secretStep(DataFlow::Node a, DataFlow::Node b) {
     b.asExpr().(RefExpr).getExpr() = a.asExpr()
     or
     // `?` hands on the value it unwraps, however the carrier was tainted.
@@ -769,7 +770,7 @@ module SecretFlow<SecretPolicySig P> {
    *
    * That is a function a `constantTimeTargets` row reaches.
    */
-  predicate constantTimeScope(Function f) { targetedConstantTime(f) }
+  private predicate constantTimeScope(Function f) { targetedConstantTime(f) }
 
   /**
    * Holds if `e` decides control flow or a memory address.
@@ -787,7 +788,7 @@ module SecretFlow<SecretPolicySig P> {
    * A debug assertion is compiled out of a release build, so it decides
    * nothing there.
    */
-  predicate decidesControl(Expr e) {
+  private predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
     constantTimeScope(enclosingFunction(e)) and
     not inDebugAssertion(e) and
@@ -964,7 +965,7 @@ module SecretFlow<SecretPolicySig P> {
    * `for (i, x) in xs.iter().enumerate()`. It counts iterations, which are as
    * public as the length.
    */
-  predicate enumerateIndex(Expr e) {
+  private predicate enumerateIndex(Expr e) {
     exists(ForExpr fe, TuplePat tp, Variable v |
       standardEnumerate(fe.getIterable()) and
       tp = fe.getPat() and
@@ -1089,7 +1090,7 @@ module SecretFlow<SecretPolicySig P> {
    * dependency's container that derefs to a slice or a `str`, public whatever
    * the items are.
    */
-  predicate publicOutcome(MethodCallExpr mc) {
+  private predicate publicOutcome(MethodCallExpr mc) {
     exists(string name | name = ["len", "is_empty", "capacity"] |
       standardOrUnique(mc, name)
       or
@@ -1124,7 +1125,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Holds if secret material reaches the sink `e`. */
-  predicate secretReaches(Expr e) {
+  private predicate secretReaches(Expr e) {
     exists(DataFlow::Node sink | e = sink.asExpr() | Storage::flowTo(sink))
   }
 
