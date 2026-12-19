@@ -149,6 +149,12 @@ pub fn ciphered(key: &Key) -> usize {
     core::mem::size_of_val(&cipher)
 }
 
+// A dependency key declared secret, whose derive erases it on drop.
+pub fn signing(key: &Key) -> usize {
+    let sk: blst::min_pk::SecretKey = blst::min_pk::SecretKey::key_gen(&key.0, &[]).unwrap();
+    core::mem::size_of_val(&sk)
+}
+
 // A dependency array declared secret, which erases on drop only what does.
 pub fn arrayed(key: &Key) -> u8 {
     let mut held: Array<u8, U64> = Array::default(); // $ Alert

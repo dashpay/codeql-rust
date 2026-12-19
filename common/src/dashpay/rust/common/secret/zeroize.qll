@@ -212,18 +212,30 @@ private class ErasingType extends ModelPath {
 /**
  * Holds if the dependency type `t` erases itself on drop.
  *
- * It implements `ZeroizeOnDrop` whatever it holds, or a row names it. An impl
- * that asks the same of a parameter, as `Option` does, promises nothing.
+ * It implements `ZeroizeOnDrop` whatever it holds, one derive gives it both
+ * `Zeroize` and `Drop`, or a row names it. An impl that asks the same of a
+ * parameter, as `Option` does, promises nothing.
  */
 predicate externalWiper(TypeItem t) {
   t = itemOf(any(ErasingType p))
   or
   not isWorkspaceFile(fileOf(t)) and
-  exists(Impl i | i.getSelf() = t and isZeroizeOnDrop(i.getTrait()) |
-    not exists(TypeBound b | isZeroizeOnDrop(boundTrait(b)) |
-      b.getParentNode+() = [i.getGenericParamList().(AstNode), i.getWhereClause()]
+  (
+    exists(Impl i | i.getSelf() = t and isZeroizeOnDrop(i.getTrait()) |
+      not exists(TypeBound b | isZeroizeOnDrop(boundTrait(b)) |
+        b.getParentNode+() = [i.getGenericParamList().(AstNode), i.getWhereClause()]
+      )
+    )
+    or
+    exists(MacroItems e | e = t.getADeriveMacroExpansion() |
+      derivedTrait(e) = "zeroize::Zeroize" and derivedTrait(e) = "core::ops::drop::Drop"
     )
   )
+}
+
+/** Gets the path of a trait that an impl in the expansion `e` implements. */
+private string derivedTrait(MacroItems e) {
+  result = e.getItem(_).(Impl).getTrait().getCanonicalPath()
 }
 
 /** Holds if `t` is the `ZeroizeOnDrop` trait of the `zeroize` crate. */

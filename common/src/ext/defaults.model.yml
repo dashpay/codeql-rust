@@ -21,7 +21,7 @@ extensions:
     data: []
 
   # Dependency types that erase themselves on drop, but implement no
-  # `ZeroizeOnDrop` to say so.
+  # `ZeroizeOnDrop` and derive no `Drop` beside `Zeroize` to say so.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: erasingTypes
