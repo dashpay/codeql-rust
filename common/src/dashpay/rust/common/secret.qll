@@ -37,9 +37,6 @@ signature module SecretPolicySig {
 
   /** Gets the unit holding `f`, such as its crate. */
   string unitOf(File f);
-
-  /** Holds if `f` owns arithmetic on secrets, which must decide no branch. */
-  predicate constantTimeFile(File f);
 }
 
 /**

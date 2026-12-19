@@ -71,14 +71,16 @@ private class SecretParameterPath extends ModelPath {
 }
 
 /**
- * Holds if the function at `path`, or every method of the type at `path`,
- * must decide no branch, loop bound, index or division on a secret, as must
- * the workspace functions it calls. Rows live in `defaults.model.yml`.
+ * Holds if what `path` names must decide no branch, loop bound, index or
+ * division on a secret: a function, the methods of a type, or the functions
+ * of a module or a crate, and the workspace functions those call.
+ *
+ * Rows live in `defaults.model.yml`.
  */
 extensible private predicate constantTimeTargets(string path);
 
 /** A path a `constantTimeTargets` row names. */
-private class ConstantTimeTargetPath extends ModelPath {
+private class ConstantTimeTargetPath extends ScopePath {
   ConstantTimeTargetPath() { constantTimeTargets(this) }
 }
 
@@ -429,11 +431,11 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * Holds if `f` is a function a `constantTimeTargets` row names, a method of
-   * a type one names, or a workspace function one of those calls, at any
-   * depth.
+   * a type one names, one within a module or crate one names, or a workspace
+   * function one of those calls, at any depth.
    */
   private predicate targetedConstantTime(Function f) {
-    exists(Item target | target = itemOf(any(ConstantTimeTargetPath p)) |
+    exists(Item target | target = itemWithin(any(ConstantTimeTargetPath p)) |
       f = target
       or
       exists(Impl i | i.getSelf() = target and f = implItem(i))
@@ -449,12 +451,9 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `f` must decide no branch, loop bound, index or division on a
    * secret.
    *
-   * That is a function of a constant-time crate, or one a
-   * `constantTimeTargets` row reaches.
+   * That is a function a `constantTimeTargets` row reaches.
    */
-  predicate constantTimeScope(Function f) {
-    P::constantTimeFile(fileOf(f)) or targetedConstantTime(f)
-  }
+  predicate constantTimeScope(Function f) { targetedConstantTime(f) }
 
   /**
    * Holds if `e` decides control flow or a memory address.
