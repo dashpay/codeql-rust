@@ -602,7 +602,11 @@ module SecretFlow<SecretPolicySig P> {
         not mc.getIdentifier().getText() = publicOutcome()
       )
       or
-      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
+      // A workspace body the flow follows, so only a constructor or a call out
+      // of sight is assumed to compute its result from every argument.
+      exists(CallExpr c | b.asExpr() = c |
+        a.asExpr() = c.getArgList().getAnArg() and not visibleCall(c)
+      )
       or
       // A call, the workspace's own included, may write what it computes from
       // one argument into a buffer lent beside it, as a decoder fills `out`.
@@ -671,6 +675,9 @@ module SecretFlow<SecretPolicySig P> {
           .regexpMatch("(<?(core|alloc|std)::|<\\[\\]>::|.*\\b(core|alloc|std)::iter::).*")
     else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
   }
+
+  /** Holds if `c` calls a workspace function, whose body the flow can see. */
+  private predicate visibleCall(Call c) { not opaqueCall(c) }
 
   /** Gets the control flow node of `n`. */
   private CfgNode cfgNode(AstNode n) { result.getAstNode() = n }
