@@ -142,3 +142,16 @@ pub fn maybe_tagged(key: &Key) -> (Option<[u8; 32]>, u8) {
     let copy = key.0;
     (Some(copy), 1)
 }
+
+// A dependency cipher declared secret, which erases itself on drop.
+pub fn ciphered(key: &Key) -> usize {
+    let cipher: aes::Aes128 = aes::cipher::KeyInit::new_from_slice(&key.0[..16]).unwrap();
+    core::mem::size_of_val(&cipher)
+}
+
+// A dependency array declared secret, which erases on drop only what does.
+pub fn arrayed(key: &Key) -> u8 {
+    let mut held: Array<u8, U64> = Array::default(); // $ Alert
+    held[0] = key.0[0];
+    held[0]
+}
