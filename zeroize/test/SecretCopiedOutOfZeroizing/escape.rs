@@ -18,3 +18,15 @@ pub fn lent(key: &Key) -> u8 {
     let held = Zeroizing::new(key.0);
     held[0]
 }
+
+// A dependency type is `Copy` by its derive, with no row to say so.
+pub fn summed(key: &Key) -> crypto_bigint::U256 {
+    let held = Zeroizing::new(crypto_bigint::U256::from_le_slice(&key.0));
+    *held + *held // $ Alert
+}
+
+// Borrows what `Zeroizing` holds, which copies nothing.
+pub fn summed_in_place(key: &Key) -> crypto_bigint::U256 {
+    let held = Zeroizing::new(crypto_bigint::U256::from_le_slice(&key.0));
+    (&*held).wrapping_add(&*held)
+}

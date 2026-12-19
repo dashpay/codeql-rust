@@ -8,12 +8,6 @@ extensions:
       extensible: secretTypes
     data: []
 
-  # Dependency types that are `Copy`, leaving the original behind on move.
-  - addsTo:
-      pack: dashpay/codeql-rust-common
-      extensible: allowCopyableTypes
-    data: []
-
   # Non-`zeroize` methods that erase a value.
   - addsTo:
       pack: dashpay/codeql-rust-common
