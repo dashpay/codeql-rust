@@ -33,7 +33,7 @@ private import codeql.rust.frameworks.stdlib.Stdlib
 extensible private predicate ignoreSinks(string path, string local);
 
 /** A path an `ignoreSinks` row names. */
-private class IgnoreSinkPath extends ItemPath {
+private class IgnoreSinkPath extends FunctionPath {
   IgnoreSinkPath() { ignoreSinks(this, _) }
 }
 
@@ -56,7 +56,7 @@ predicate strayLocalRow(string path, string local) {
 extensible private predicate ignoreTypes(string path);
 
 /** A path an `ignoreTypes` row names. */
-private class IgnoredType extends ItemPath {
+private class IgnoredType extends TypePath {
   IgnoredType() { ignoreTypes(this) }
 }
 

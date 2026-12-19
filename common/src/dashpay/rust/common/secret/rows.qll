@@ -33,8 +33,8 @@ private Locatable siteOf(ItemNode n) {
 /**
  * Holds if a model row names nothing, which `message` says at `site`.
  *
- * A row for a crate this database lacks has no place in the source, so the
- * first file stands in for it.
+ * A row for a crate this database lacks, or for a dependency item, has no
+ * place in the source, so the first file stands in for it.
  */
 predicate unresolvedRow(Locatable site, string message) {
   exists(ModelPath p | danglingRow(p) |
@@ -63,6 +63,11 @@ predicate unresolvedRow(Locatable site, string message) {
   exists(ModelPath p | strayValueRow(p) |
     (if exists(siteOf(itemOf(p))) then site = siteOf(itemOf(p)) else site = firstSource()) and
     message = fmt("model row `{0}` names no function", p)
+  )
+  or
+  exists(ItemPath p, string kind | wrongKindRow(p, kind) |
+    (if exists(siteOf(itemOf(p))) then site = siteOf(itemOf(p)) else site = firstSource()) and
+    message = fmt("model row `{0}` names no {1}", p, kind)
   )
 }
 

@@ -67,6 +67,31 @@ abstract class ItemPath extends ModelPath {
   ItemPath() { any() }
 }
 
+/** A model path that must name a type. Rows join by extending it. */
+abstract class TypePath extends ItemPath {
+  bindingset[this]
+  TypePath() { any() }
+}
+
+/** A model path that must name a function. Rows join by extending it. */
+abstract class FunctionPath extends ItemPath {
+  bindingset[this]
+  FunctionPath() { any() }
+}
+
+/**
+ * Holds if the row `p` names an item, but no `kind`, which its hook takes.
+ * Such a row does nothing.
+ */
+predicate wrongKindRow(ItemPath p, string kind) {
+  exists(itemOf(p)) and
+  (
+    p instanceof TypePath and not itemOf(p) instanceof TypeItem and kind = "type"
+    or
+    p instanceof FunctionPath and not itemOf(p) instanceof Function and kind = "function"
+  )
+}
+
 /**
  * A model path that may also name a module or a crate, which stands for every
  * item in it. Rows join by extending this class.

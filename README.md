@@ -66,8 +66,9 @@ one, most findings will be missed.**
    one. A type that erases in a hand-written `Drop` and has no marker needs an `erasingTypes` row. A dependency type
    that derefs to a slice is raw storage without a row.
 
-   A row that names nothing, or the wrong kind of item, is reported by `UnresolvedModelRow` and `UnmatchedPathRow`.
-   Both packs ship them, so running both reports such a row twice.
+   A row that names nothing is reported by `UnresolvedModelRow` and `UnmatchedPathRow`. So is a row that names a
+   function where its hook takes a type, or a type where it takes a function, in the workspace or in a dependency. Both
+   packs ship them, so running both reports such a row twice.
 
 3. Optionally, run [`gen_srclines.py`](./contrib/gen_srclines.py) from the same release before each analysis. CodeQL
    doesn't record the contents of `#[cfg(..)]` and `#[cfg_attr(..)]`, which this compensates for by preprocessing your

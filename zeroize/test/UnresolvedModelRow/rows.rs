@@ -23,4 +23,30 @@ pub fn tagged() -> u8 {
     1
 }
 
+// Functions where a type belongs, and types where a function does.
+pub fn as_secret() {} // $ Alert
+
+pub fn as_ignored() {} // $ Alert
+
+pub fn as_constant() {} // $ Alert
+
+pub fn as_erasing() {} // $ Alert
+
+pub fn as_storage() {} // $ Alert
+
+pub struct AsSink; // $ Alert
+
+pub struct AsErase; // $ Alert
+
+// An alias of a dependency type where a function belongs. The type has no
+// place in the source, so the first file stands in for it.
+pub type AliasKey = zeroize::Zeroizing<[u8; 32]>;
+
+// The right kind for each of those hooks.
+pub struct Kinded;
+
+impl Kinded {
+    pub fn wipe(&mut self) {}
+}
+
 pub struct Present; // $ Alert
