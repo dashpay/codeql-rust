@@ -109,3 +109,20 @@ pub fn commit(x: Word) -> u8 {
     let p = Point::mul_base(&x);
     if p.0 & 1 != 0 { 1 } else { 0 }
 }
+
+// Draws a word, secret by a row naming the function.
+pub fn draw_word() -> Word {
+    Word(7)
+}
+
+// Branches on a bit of a drawn word.
+pub fn drawn() -> u8 {
+    let w = draw_word();
+    if w.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
+// Branches on a point made from a drawn word.
+pub fn drawn_point() -> u8 {
+    let p = Point::mul_base(&draw_word());
+    if p.0 & 1 != 0 { 1 } else { 0 }
+}
