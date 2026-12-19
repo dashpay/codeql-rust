@@ -103,23 +103,24 @@ class FieldTypeRepr extends TFieldTypeRepr {
 FieldTypeRepr fieldTypeRepr(TypeItem t) { result.spells(writtenFieldType(t)) }
 
 /**
- * Gets a type `tr` carries by value, as a type argument, a tuple field or an
- * array element. `PhantomData` carries no value, and a reference owns nothing.
+ * Gets a type `tr` holds, as a type argument, a tuple field or an array
+ * element. `owned` is false where `tr` is a reference or a pointer, which owns
+ * nothing it holds. `PhantomData` holds nothing.
  */
-FieldTypeRepr carriedRepr(FieldTypeRepr tr) {
+FieldTypeRepr carried(FieldTypeRepr tr, boolean owned) {
   result = tr.getAnArgument() and
-  not tr.isBorrow() and
-  not tr.getItem().(Addressable).getCanonicalPath() = "core::marker::PhantomData"
+  not tr.getItem().(Addressable).getCanonicalPath() = "core::marker::PhantomData" and
+  if tr.isBorrow() then owned = false else owned = true
 }
 
-/** Gets the type `tr` borrows. */
-FieldTypeRepr borrowedRepr(FieldTypeRepr tr) { tr.isBorrow() and result = tr.getAnArgument() }
+/** Gets a type `tr` carries by value. */
+FieldTypeRepr carriedRepr(FieldTypeRepr tr) { result = carried(tr, true) }
 
 /** Gets a type item `tr` mentions, at any depth and through borrows. */
 TypeItem mentionedItem(FieldTypeRepr tr) {
   result = tr.getItem()
   or
-  result = mentionedItem([carriedRepr(tr), borrowedRepr(tr)])
+  result = mentionedItem(carried(tr, _))
 }
 
 /**
