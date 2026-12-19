@@ -4,6 +4,10 @@ use subtle::ConstantTimeEq;
 #[derive(PartialEq)]
 pub struct Key(pub [u8; 32]);
 
+// Its derived `eq` compares bytes with `==`, which is for another rule.
+#[derive(PartialEq, Eq)]
+pub struct Derived(pub [u8; 32]);
+
 impl Key {
     // Compares bytes with `==`, which is `memcmp`.
     pub fn matches(&self, other: &[u8; 32]) -> bool {
