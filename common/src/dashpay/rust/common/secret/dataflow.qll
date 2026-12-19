@@ -126,13 +126,18 @@ predicate strayValueRow(string path) {
 
 /**
  * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
- * row names, or the result of a call to a function or an impl of a trait
- * function that a `secretValues` row names.
+ * row names, or the result of a call that a `secretValues` row names.
+ */
+private predicate modeledSecret(Expr e) { secretTyped(e) or secretValue(e) }
+
+/**
+ * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
+ * row names.
  *
  * The impls of a named type build its values from nothing secret, but what
  * they are handed is as secret as anywhere else. A derived erase only writes.
  */
-private predicate modeledSecret(Expr e) {
+private predicate secretTyped(Expr e) {
   exists(TypeItem t | t = borrowedItem(e) |
     isSecretType(t) and
     not derivedErase(enclosingFunction(e)) and
@@ -142,10 +147,14 @@ private predicate modeledSecret(Expr e) {
       handedIn(e)
     )
   )
-  or
-  exists(Function f, Function g |
-    f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
-  |
+}
+
+/**
+ * Holds if `e` calls a function, or an impl of a trait function, that a
+ * `secretValues` row names.
+ */
+private predicate secretValue(Call e) {
+  exists(Function f, Function g | f = e.getStaticTarget() and g = itemOf(any(SecretValuePath p)) |
     f = g or f.implements(g)
   )
 }
@@ -493,7 +502,15 @@ module SecretFlow<SecretPolicySig P> {
 
     predicate isSource(DataFlow::Node n, FlowState kind) {
       kind = TStored() and
-      (secretRead(n.asExpr()) or secretBinding(n.asPat()) or secretVariable(n.asExpr()))
+      (
+        secretRead(n.asExpr())
+        or
+        secretBinding(n.asPat())
+        or
+        secretVariable(n.asExpr())
+        or
+        secretValue(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
+      )
       or
       kind = TDeclared() and zeroizingTyped(n.asExpr())
     }
