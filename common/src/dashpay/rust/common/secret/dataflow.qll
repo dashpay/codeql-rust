@@ -618,8 +618,10 @@ module SecretFlow<SecretPolicySig P> {
         not isWorkspaceFile(fileOf(t)) and
         t = itemOf(any(IgnoredType p))
       ) and
-      // A copy keeps what a row says of the value it copies.
-      makesValue(n.asExpr())
+      // A copy keeps what a row says of the value it copies, and a row that
+      // names a function outranks the type it returns.
+      makesValue(n.asExpr()) and
+      not modeledSecret(n.asExpr())
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
