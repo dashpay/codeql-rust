@@ -17,6 +17,16 @@ impl Key {
         if self.as_bytes()[0] == 0 { 1 } else { 0 } // $ Alert
     }
 
+    // Branches on what an operator of its own fixes, whatever the key.
+    pub fn inverts(&self) -> u64 {
+        if !self > 1 { 1 } else { 0 }
+    }
+
+    // Branches on the negated key.
+    pub fn negates(&self) -> u64 {
+        if -self > 1 { 1 } else { 0 } // $ Alert
+    }
+
     fn to_bytes(&self) -> [u8; 8] {
         [0; 8]
     }
@@ -32,6 +42,24 @@ impl Key {
     }
 }
 
+
+impl core::ops::Not for &Key {
+    type Output = u64;
+
+    // Ignores the key, so returns nothing of it.
+    fn not(self) -> u64 {
+        0
+    }
+}
+
+impl core::ops::Neg for &Key {
+    type Output = u64;
+
+    // Negates the key.
+    fn neg(self) -> u64 {
+        self.0.wrapping_neg()
+    }
+}
 
 // Branches on a bit of a key it borrows.
 pub fn borrowed(k: &Key) -> u64 {

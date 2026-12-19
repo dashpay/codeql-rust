@@ -648,7 +648,8 @@ module SecretFlow<SecretPolicySig P> {
         not isWorkspaceFile(fileOf(be.(Call).getStaticTarget()))
       )
       or
-      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      b.asExpr().(PrefixExpr).getExpr() = a.asExpr() and
+      not isWorkspaceFile(fileOf(b.asExpr().(Call).getStaticTarget()))
       or
       b.asExpr().(CastExpr).getExpr() = a.asExpr()
       or
