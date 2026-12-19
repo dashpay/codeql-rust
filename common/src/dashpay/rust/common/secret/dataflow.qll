@@ -292,12 +292,17 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `e` converts secret material into a non-secret workspace type or a
    * scalar, which the type system declares public.
    */
-  predicate declassified(Expr e) {
-    scalarTyped(e)
-    or
+  predicate declassified(Expr e) { scalarTyped(e) or publicTyped(e) }
+
+  /**
+   * Holds if `e` is of a workspace type that neither holds a secret nor erases,
+   * or of a dependency type that an `ignoreTypes` row names.
+   */
+  private predicate publicTyped(Expr e) {
     exists(TypeItem t | t = inferredItem(e) |
       isWorkspaceFile(fileOf(t)) and
       not S::secretType(t) and
+      not isSecretType(t) and
       not wipesDirectly(t)
       or
       not isWorkspaceFile(fileOf(t)) and
@@ -660,15 +665,7 @@ module SecretFlow<SecretPolicySig P> {
       or
       enumerateIndex(n.asExpr())
       or
-      exists(TypeItem t | t = inferredItem(n.asExpr()) |
-        isWorkspaceFile(fileOf(t)) and
-        not S::secretType(t) and
-        not isSecretType(t) and
-        not wipesDirectly(t)
-        or
-        not isWorkspaceFile(fileOf(t)) and
-        t = itemOf(any(IgnoredType p))
-      ) and
+      publicTyped(n.asExpr()) and
       // A copy keeps what a row says of the value it copies, and a row that
       // names a function outranks the type it returns.
       makesValue(n.asExpr()) and
