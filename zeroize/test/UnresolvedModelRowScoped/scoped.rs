@@ -5,4 +5,9 @@ pub struct Kept;
 // hide.
 pub mod inner {
     pub fn run() {}
+}
+
+// The same, for a waiver.
+pub mod other {
+    pub fn run() {}
 } // $ Alert

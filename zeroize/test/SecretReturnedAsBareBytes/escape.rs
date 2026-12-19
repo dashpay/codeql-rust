@@ -13,6 +13,16 @@ pub fn ignored(key: &Key) -> [u8; 32] {
     key.0
 }
 
+// Same shape, ignored by a row for this rule.
+pub fn ignored_here(key: &Key) -> [u8; 32] {
+    key.0
+}
+
+// Same shape, ignored by a row for another rule only.
+pub fn ignored_elsewhere(key: &Key) -> [u8; 32] {
+    key.0 // $ Alert
+}
+
 // An `Option` carries its payload out as bare as a plain return.
 pub fn maybe_bytes(key: &Key) -> Option<[u8; 32]> {
     Some(key.0) // $ Alert

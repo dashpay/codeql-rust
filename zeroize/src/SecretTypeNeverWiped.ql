@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   Secrets::unwipedSecret(e) and
   message = "secret type is never wiped" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-type-never-wiped")
 select e, message

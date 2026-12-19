@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   Flow::bareReturnEscape(e) and
   message = "secret material is returned as bare bytes" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-returned-as-bare-bytes")
 select e, message

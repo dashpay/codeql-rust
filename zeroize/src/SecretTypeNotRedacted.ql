@@ -21,5 +21,5 @@ where
   exists(string cause | Secrets::unredactedSecret(e, cause) |
     message = fmt("secret type {0}", cause)
   ) and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-type-not-redacted")
 select e, message

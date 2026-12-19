@@ -33,11 +33,13 @@ extensions:
       extensible: storageTypes
     data: []
 
-  # Known violations
+  # Known violations, in a function or a type, for one query id or for all.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: ignoreLeak
     data: []
+      # | crate::module::function | query id, or "" for all |
+      # | ----------------------- | ----------------------- |
 
   # Paths of code that does not ship, as `matches` patterns on the path below
   # the source root, which starts with `/`. A module named `build` ships, so

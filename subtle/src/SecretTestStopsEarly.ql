@@ -21,5 +21,5 @@ where
   exists(string how | Secrets::variableTimeSecretTest(e, how) |
     message = fmt("secret type test uses {0}, which stops early", how)
   ) and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/subtle/secret-test-stops-early")
 select e, message

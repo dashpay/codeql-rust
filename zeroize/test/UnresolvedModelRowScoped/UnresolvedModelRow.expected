@@ -1,1 +1,2 @@
-| scoped.rs:1:1:8:13 | SourceFile | model row `test::scoped::inner` names no item |
+| scoped.rs:1:1:13:13 | SourceFile | model row `test::scoped::inner` names no item |
+| scoped.rs:1:1:13:13 | SourceFile | model row `test::scoped::other` names no item |

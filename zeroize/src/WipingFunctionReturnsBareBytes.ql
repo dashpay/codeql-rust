@@ -21,5 +21,5 @@ where
   exists(string retType | Secrets::leakedWipedBytes(e, retType) |
     message = fmt("wiping function returns bare {0}", retType)
   ) and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/wiping-function-returns-bare-bytes")
 select e, message
