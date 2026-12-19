@@ -16,4 +16,11 @@ pub fn helper(seed: u8) -> u8 {
     staged
 } // $ Alert
 
+// A type where a function belongs, beside a function where one does.
+pub struct Tagged; // $ Alert
+
+pub fn tagged() -> u8 {
+    1
+}
+
 pub struct Present; // $ Alert

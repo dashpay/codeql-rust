@@ -116,6 +116,14 @@ private class SecretValuePath extends ItemPath {
 }
 
 /**
+ * Holds if the `secretValues` row `path` names an item, but no function. A
+ * type named there marks nothing secret.
+ */
+predicate strayValueRow(string path) {
+  exists(SecretValuePath p | p = path | exists(itemOf(p)) and not itemOf(p) instanceof Function)
+}
+
+/**
  * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
  * row names, or the result of a call to a function or an impl of a trait
  * function that a `secretValues` row names.

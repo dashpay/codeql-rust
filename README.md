@@ -66,8 +66,8 @@ one, most findings will be missed.**
    one. A type that erases in a hand-written `Drop` and has no marker needs an `erasingTypes` row. A dependency type
    that derefs to a slice is raw storage without a row.
 
-   A row that names nothing is reported by `UnresolvedModelRow` and `UnmatchedPathRow`. Both packs ship them, so
-   running both reports such a row twice.
+   A row that names nothing, or the wrong kind of item, is reported by `UnresolvedModelRow` and `UnmatchedPathRow`.
+   Both packs ship them, so running both reports such a row twice.
 
 3. Optionally, run [`gen_srclines.py`](./contrib/gen_srclines.py) from the same release before each analysis. CodeQL
    doesn't record the contents of `#[cfg(..)]` and `#[cfg_attr(..)]`, which this compensates for by preprocessing your
@@ -84,6 +84,7 @@ A row for an extensible that is gone fails the analysis. Rewrite such rows as fo
 - `constantTimeCrates`: a `constantTimeTargets` row that names the crate.
 - `secretVariables`: a `secretParameters` row that names the crate, or a narrower scope, and the variable.
 - `secretValues` for a type: a `secretTypes` row, which puts the type under the `zeroize` rules too.
+  `UnresolvedModelRow` reports a row left behind.
 - `ignoreLeak`: a second column with the query id, or `""` for every query.
 - `allowCopyableTypes`: none. A dependency's derived `Copy` is seen, but not one under `cfg_attr`, so a value of such a
   type handed to a wiper by value counts as moved.
