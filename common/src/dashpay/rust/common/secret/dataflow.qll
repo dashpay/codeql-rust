@@ -618,18 +618,17 @@ module SecretFlow<SecretPolicySig P> {
       or
       // A method out of sight may compute its result from a secret receiver or
       // argument. `publicOutcome` names the methods whose result is public,
-      // such as a length or whether an operation failed.
+      // such as a length.
       exists(MethodCallExpr mc | b.asExpr() = mc |
         a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
-        not visibleCall(mc) and
+        opaqueCall(mc) and
         not mc.getIdentifier().getText() = publicOutcome()
       )
       or
-      // A workspace body the flow follows, so only a constructor or a call out
-      // of sight is assumed to compute its result from every argument.
-      exists(CallExpr c | b.asExpr() = c |
-        a.asExpr() = c.getArgList().getAnArg() and not visibleCall(c)
-      )
+      // The flow follows a workspace body, and a constructor keeps each
+      // argument in its field, so only a call out of sight is taken to compute
+      // its result from every argument.
+      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg() and opaqueCall(c))
       or
       // A call, the workspace's own included, may write what it computes from
       // one argument into a buffer lent beside it, as a decoder fills `out`.
@@ -649,6 +648,11 @@ module SecretFlow<SecretPolicySig P> {
       or
       // A range is as secret as where it starts or ends.
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
+    }
+
+    // A constructor keeps a secret in a field, which a sink still reads.
+    predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
+      isSink(n) and exists(c)
     }
   }
 
@@ -699,9 +703,6 @@ module SecretFlow<SecretPolicySig P> {
     else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
   }
 
-  /** Holds if `c` calls a workspace function, whose body the flow can see. */
-  private predicate visibleCall(Call c) { not opaqueCall(c) }
-
   /** Gets the control flow node of `n`. */
   private CfgNode cfgNode(AstNode n) { result.getAstNode() = n }
 
@@ -742,9 +743,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Gets the name of a method whose result is public whatever its input. */
-  string publicOutcome() {
-    result = ["len", "is_empty", "capacity", "is_ok", "is_err", "is_some", "is_none"]
-  }
+  string publicOutcome() { result = ["len", "is_empty", "capacity"] }
 
   /** Flow from secret material to what decides control flow or an address. */
   module Control = TaintTracking::Global<SecretControlConfig>;
