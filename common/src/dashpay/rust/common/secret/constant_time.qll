@@ -452,24 +452,37 @@ private predicate carriesOne(TypeItem i) {
 }
 
 /**
- * Holds if comparing a field written as `tr` may stop part way through it.
+ * Holds if comparing a field written as `tr` may stop part way through it, or
+ * ordering it where `ordering` is true.
  *
  * A type that does not resolve, as one that a macro writes, may be anything.
+ * Nothing vouches for the order of a dependency's type.
  */
-private predicate mayStopIn(FieldTypeRepr tr) {
+private predicate mayStopIn(FieldTypeRepr tr, boolean ordering) {
+  ordering = [false, true] and
   not exists(tr.getItem())
   or
   exists(TypeItem i | i = tr.getItem() and not i instanceof ScalarItem |
     if carriesOne(i)
     then
-      exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c) | mayStopIn(c))
+      exists(FieldTypeRepr c | c = carried(tr, _) and not holdsNothing(c) | mayStopIn(c, ordering))
       or
-      not exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c))
+      ordering = [false, true] and
+      not exists(FieldTypeRepr c | c = carried(tr, _) and not holdsNothing(c))
     else (
-      isWorkspaceFile(fileOf(i)) and mayCompareInVariableTime(i)
+      isWorkspaceFile(fileOf(i)) and
+      (
+        ordering = false and mayCompareInVariableTime(i)
+        or
+        ordering = true and mayOrderInVariableTime(i)
+      )
       or
       not isWorkspaceFile(fileOf(i)) and
-      not i = itemOf(any(ConstantTimeType p))
+      (
+        ordering = true
+        or
+        ordering = false and not i = itemOf(any(ConstantTimeType p))
+      )
     )
   )
 }
@@ -551,7 +564,7 @@ predicate mayCompareInVariableTime(TypeItem t) {
         // A type that holds itself compares one link after another.
         partOf+(t) = t
         or
-        mayStopIn(typeIn(fieldsOf(t)))
+        mayStopIn(typeIn(fieldsOf(t)), false)
         or
         count(typeIn(fieldsOf(t))) >
           count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
@@ -579,7 +592,7 @@ predicate mayOrderInVariableTime(TypeItem t) {
       or
       partOf+(t) = t
       or
-      mayOrderIn(typeIn(fieldsOf(t)))
+      mayStopIn(typeIn(fieldsOf(t)), true)
       or
       count(typeIn(fieldsOf(t))) >
         count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
@@ -599,28 +612,6 @@ predicate mayOrderInVariableTime(TypeItem t) {
 /** Holds if `f` is of an impl that a derive of `t` writes. */
 private predicate derivedIn(TypeItem t, Function f) {
   f = implItem(t.getADeriveMacroExpansion().getItem(_).(Impl))
-}
-
-/**
- * Holds if ordering a field written as `tr` may stop part way through it.
- *
- * Nothing vouches for the order of a dependency's type.
- */
-private predicate mayOrderIn(FieldTypeRepr tr) {
-  not exists(tr.getItem())
-  or
-  exists(TypeItem i | i = tr.getItem() and not i instanceof ScalarItem |
-    if carriesOne(i)
-    then
-      exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c) | mayOrderIn(c))
-      or
-      not exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c))
-    else (
-      isWorkspaceFile(fileOf(i)) and mayOrderInVariableTime(i)
-      or
-      not isWorkspaceFile(fileOf(i))
-    )
-  )
 }
 
 /**
