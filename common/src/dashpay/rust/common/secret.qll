@@ -686,13 +686,13 @@ module Secret<SecretPolicySig P> {
   predicate unredactedSecret(TypeItem t, string cause) {
     comparedSecret(t) and
     (
-      hasDerivedImpl(t, "core::fmt::Debug") and
+      derivesTrait(t, "core::fmt::Debug") and
       (mayPrint(fieldTypeRepr(t)) or printsOnlyScalars(t) or isBareEnum(t)) and
       cause = "derives Debug"
       or
-      hasDerivedImpl(t, "core::fmt::Display") and cause = "derives Display"
+      derivesTrait(t, "core::fmt::Display") and cause = "derives Display"
       or
-      not implementsTrait(t, "core::fmt::Debug") and cause = "has no manual Debug"
+      not surelyHasTrait(t, "core::fmt::Debug") and cause = "has no manual Debug"
     )
   }
 
