@@ -302,7 +302,7 @@ module SecretFlow<SecretPolicySig P> {
       f = implItem(i) and
       i.getSelf() = t and
       S::secretType(t) and
-      not hasTrait(t, "Copy")
+      not hasTrait(t, "core::marker::Copy")
     )
   }
 
@@ -539,7 +539,9 @@ module SecretFlow<SecretPolicySig P> {
    */
   private predicate comparesSecretType(Function f) {
     exists(TypeItem t | S::comparedSecret(t) |
-      f = methodOf(t, ["PartialEq", "PartialOrd", "Ord"], ["eq", "ne", "partial_cmp", "cmp"])
+      f =
+        methodOf(t, ["core::cmp::PartialEq", "core::cmp::PartialOrd", "core::cmp::Ord"],
+          ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
 
