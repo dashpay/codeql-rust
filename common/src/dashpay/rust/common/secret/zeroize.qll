@@ -57,15 +57,6 @@ Expr erasedBy(Call c) {
   result = calledOn(c)
 }
 
-/**
- * Holds if `f` erases something in its own body.
- *
- * A closure may never run, so an erase in one does not count.
- */
-predicate erasesSomething(Function f) {
-  any(Call c | exists(erasedBy(c))).getEnclosingCallable() = f
-}
-
 /** Holds if the method `d` erases, in its own body, something `self` holds. */
 private predicate erasesOwn(Function d) {
   exists(Call c | c.getEnclosingCallable() = d | heldBySelf(erasedBy(c), d))
@@ -300,15 +291,6 @@ predicate zeroizingNew(Path p) {
   not exists(resolvePath(p)) and
   pathName(p) = "new" and
   pathQualifierName(p) = "Zeroizing"
-}
-
-/** Holds if `f` stages secret material through a wiping wrapper. */
-predicate wipesInBody(Function f) {
-  erasesSomething(f)
-  or
-  exists(IdentPat p | erasedByStep(p, _) and not scalarTyped(p) and enclosingFunction(p) = f)
-  or
-  exists(PathExpr pe | pe.getEnclosingCallable() = f and zeroizingNew(pe.getPath()))
 }
 
 /**

@@ -87,6 +87,9 @@ A row for an extensible that is gone fails the analysis. Rewrite such rows as fo
 - `secretValues` for a type: a `secretTypes` row, which puts the type under the `zeroize` rules too.
   `UnresolvedModelRow` reports a row left behind.
 - `ignoreLeak`: a second column with the query id, or `""` for every query.
+- `ignoreLeak` for `rust/subtle/secret-test-stops-early` or `rust/zeroize/wiping-function-returns-bare-bytes`: the
+  id of `SecretComparedWithEq` or `SecretReturnedAsBareBytes`, which report what those did. `UnresolvedModelRow` reports
+  a row left behind, which ignores nothing.
 - `allowCopyableTypes`: none. A dependency's derived `Copy` is seen, but not one under `cfg_attr`, so a value of such a
   type handed to a wiper by value counts as moved.
 

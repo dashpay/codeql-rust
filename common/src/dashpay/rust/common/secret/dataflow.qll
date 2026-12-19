@@ -181,7 +181,7 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * Holds if the unit holding `f` defines a secret type, holds a variable, a
-   * call or a value that a row says is secret, or erases a local by hand.
+   * call or a value that a row says is secret, or erases something by hand.
    *
    * A crate that keeps its secrets in plain arrays declares no secret type.
    */
@@ -194,6 +194,12 @@ module SecretFlow<SecretPolicySig P> {
       exists(Expr e | modeledSecret(e) and g = fileOf(e))
       or
       exists(Pat p | erasedByHand(p) and g = fileOf(p))
+      or
+      exists(Expr e |
+        (e = erasedBy(_) or placeErasedWhole(e)) and
+        not scalarTyped(e) and
+        g = fileOf(e)
+      )
     )
   }
 
@@ -265,6 +271,131 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /**
+   * Holds if `e` reads a field of a type that the comparison rules cover but
+   * no row names, as it erases itself on drop or holds a secret.
+   */
+  private predicate comparedRead(Expr e) {
+    exists(FieldExpr fe, TypeRepr fr, TypeItem t |
+      fe = e and
+      t = fieldOwner(fe, fr) and
+      S::comparedSecret(t) and
+      not P::declaredSecret(t) and
+      not t = itemOf(any(IgnoredType p)) and
+      not scalarRepr(fr) and
+      not isTestCode(fe)
+    )
+  }
+
+  /** Gets `e` without the borrows, derefs, indexes and parentheses on it. */
+  private Expr placeOf(Expr e) {
+    result = e and
+    not e instanceof RefExpr and
+    not e instanceof DerefExpr and
+    not e instanceof ParenExpr and
+    not e instanceof IndexExpr
+    or
+    result =
+      placeOf([
+          e.(RefExpr).getExpr(), e.(DerefExpr).getExpr(), e.(ParenExpr).getExpr(),
+          e.(IndexExpr).getBase()
+        ])
+  }
+
+  /** Gets what `e` lends mutably, by `&mut`, `as_mut` or the like. */
+  private Expr mutablyLent(Expr e) {
+    e.(RefExpr).isMut() and result = e.(RefExpr).getExpr()
+    or
+    e.(MethodCallExpr).getIdentifier().getText() = ["as_mut", "as_deref_mut", "iter_mut"] and
+    result = e.(MethodCallExpr).getReceiver()
+  }
+
+  /**
+   * Holds if `e` names a place the code erases by hand: by an erase, a step
+   * that erases it whole, or a pattern that lends its payload to either.
+   */
+  private predicate erasedTarget(Expr e) {
+    e = placeOf(erasedBy(_))
+    or
+    exists(Expr whole | placeErasedWhole(whole) and e = placeOf(whole))
+    or
+    // `if let Some(b) = held.as_mut() { b.zeroize() }` erases `held` in place.
+    exists(IdentPat part, Pat whole, Expr lent |
+      erasedTarget(accessOf(part)) and
+      part.getParentNode+() = whole and
+      e = placeOf(mutablyLent(lent))
+    |
+      whole = any(LetExpr l | l.getScrutinee() = lent).getPat() or
+      whole = any(MatchExpr m | m.getScrutinee() = lent).getMatchArmList().getAnArm().getPat()
+    )
+    or
+    exists(Expr via | erasedTarget(via) and e = lentPlace(via))
+  }
+
+  /**
+   * Gets the place `e` lends mutably: by `&mut` or `as_mut`, then `unwrap`,
+   * or through a local that is never rebound and holds such a borrow.
+   */
+  private Expr lentPlace(Expr e) {
+    result = placeOf(mutablyLent(e))
+    or
+    e.(MethodCallExpr).getIdentifier().getText() = ["unwrap", "expect"] and
+    result = lentPlace(e.(MethodCallExpr).getReceiver())
+    or
+    exists(Variable v, LetStmt s |
+      e = v.getAnAccess() and
+      s.getPat() = v.getPat() and
+      not v.isMutable() and
+      result = lentPlace(s.getInitializer())
+    )
+  }
+
+  /** Holds if `e` names a place the code erases by hand, or one holding it. */
+  private predicate erasedPath(Expr e) {
+    erasedTarget(e)
+    or
+    erasedPath(any(FieldExpr fe | e = fe.getContainer()))
+  }
+
+  /** Holds if `a` names the same place as `b`, which is erased or holds one. */
+  private predicate samePlace(Expr a, Expr b) {
+    erasedPath(b) and
+    (
+      a.(VariableAccess).getVariable() = b.(VariableAccess).getVariable()
+      or
+      exists(FieldExpr fa, FieldExpr fb | fa = a and fb = b |
+        samePlace(fa.getContainer(), fb.getContainer()) and
+        (
+          fa.getStructField() = fb.getStructField() or
+          fa.getTupleField() = fb.getTupleField()
+        )
+      )
+    )
+  }
+
+  /**
+   * Holds if `n` reads a place the code erases by hand, such as a local,
+   * `self`, a field, or what holds a payload erased in place.
+   */
+  private predicate erasedPlace(DataFlow::Node n) {
+    exists(Expr e, Expr target | e = n.asExpr() |
+      erasedTarget(target) and
+      samePlace(e, target) and
+      not scalarTyped(e)
+    )
+  }
+
+  /** Holds if `f` erases something by hand. */
+  private predicate erasesByHand(Function f) {
+    exists(Expr e |
+      (e = erasedBy(_) or placeErasedWhole(e)) and
+      not scalarTyped(e) and
+      enclosingFunction(e) = f
+    )
+    or
+    exists(Pat p | erasedByHand(p) and enclosingFunction(p) = f)
+  }
+
+  /**
    * Holds if `p` binds secret storage that a pattern takes out of a value, as
    * `let Key(bytes) = key` or `let Named { bytes, .. } = named` do, or a part
    * of it a tuple pattern within takes.
@@ -331,10 +462,9 @@ module SecretFlow<SecretPolicySig P> {
     result = builtTuple(e.(CallExpr).getArgList().getArg(0))
   }
 
-  /** Holds if `e` is what the exposed function `f` returns as bare bytes. */
+  /** Holds if `e` is what `f` returns as bare bytes. */
   predicate bareReturnSink(Expr e, Function f) {
     flowScope(f) and
-    exposedFunction(f) and
     bareCarrier(f.getRetType().getTypeRepr()) and
     exists(Expr returned | returnsExpr(f, returned) |
       e = returned and not exists(builtTuple(returned))
@@ -492,11 +622,14 @@ module SecretFlow<SecretPolicySig P> {
 
   private newtype TSourceKind =
     TStored() or
-    TDeclared()
+    TDeclared() or
+    TCompared() or
+    TScalar()
 
   /**
    * The kind of a flow source: storage that a type or a row says is secret,
-   * or a value the code wraps in `Zeroizing` or erases by hand.
+   * a value the code wraps in `Zeroizing` or erases by hand, storage that
+   * only the comparison rules take for secret, or an item read out of any.
    */
   class SourceKind extends TSourceKind {
     /** Gets a textual representation of this kind. */
@@ -504,6 +637,10 @@ module SecretFlow<SecretPolicySig P> {
       this = TStored() and result = "stored"
       or
       this = TDeclared() and result = "declared"
+      or
+      this = TCompared() and result = "compared"
+      or
+      this = TScalar() and result = "scalar"
     }
   }
 
@@ -530,27 +667,48 @@ module SecretFlow<SecretPolicySig P> {
       )
       or
       kind = TDeclared() and
-      (zeroizingTyped(n.asExpr()) or erasedByHand(n.asPat()))
+      (zeroizingTyped(n.asExpr()) or erasedByHand(n.asPat()) or erasedPlace(n))
+      or
+      kind = TCompared() and comparedRead(n.asExpr())
     }
 
-    predicate isSink(DataFlow::Node n, FlowState kind) { none() }
-
-    predicate isSink(DataFlow::Node n) {
+    // Storage only the comparison rules take for secret reaches only theirs,
+    // and a scalar only a search. A function that erases by hand answers for
+    // its return, exposed or not.
+    predicate isSink(DataFlow::Node n, FlowState kind) {
       (
-        bareReturnSink(n.asExpr(), _) or
-        bareLocalSink(n.asExpr(), _) or
-        copiedOutOfWiper(n.asExpr()) or
-        comparedInVariableTime(n.asExpr()) or
+        (kind = TStored() or kind = TDeclared()) and
+        (
+          exists(Function f | bareReturnSink(n.asExpr(), f) |
+            exposedFunction(f)
+            or
+            kind = TDeclared() and erasesByHand(f)
+          )
+          or
+          bareLocalSink(n.asExpr(), _)
+          or
+          copiedOutOfWiper(n.asExpr())
+        )
+        or
+        kind != TScalar() and comparedInVariableTime(n.asExpr())
+        or
         searchedInVariableTime(n.asExpr())
       ) and
       not auditedSink(n.asExpr())
     }
 
+    predicate isSink(DataFlow::Node n) { none() }
+
     predicate isBarrier(DataFlow::Node n) {
-      declassified(n.asExpr())
+      publicTyped(n.asExpr())
       or
       // Tests feed secrets through public entry points on purpose.
       isTestCode(n.asExpr())
+    }
+
+    // A search stops at the one item it looks for, a scalar too.
+    predicate isBarrier(DataFlow::Node n, FlowState kind) {
+      declassified(n.asExpr()) and kind != TScalar()
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
@@ -558,8 +716,8 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, FlowState ka, DataFlow::Node b, FlowState kb) {
-      ka = TStored() and
-      kb = TStored() and
+      ka != TDeclared() and
+      kb = ka and
       secretStep(a, b) and
       unresolvedQualifiedCall(b.asExpr())
       or
@@ -570,11 +728,17 @@ module SecretFlow<SecretPolicySig P> {
         a.asExpr() = c.getArgList().getArg(i) and
         b.asParameter() = f.getParamList().getParam(i)
       )
+      or
+      // An item read out of a secret goes on as a scalar.
+      ka != TScalar() and
+      kb = TScalar() and
+      b.asExpr().(IndexExpr).getBase() = a.asExpr() and
+      scalarTyped(b.asExpr())
     }
 
     // A carrier holds the secret in its payload, which a sink still reads.
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and builtContent(c)
+      isSink(n, _) and builtContent(c)
     }
   }
 
@@ -712,6 +876,8 @@ module SecretFlow<SecretPolicySig P> {
       zeroizingTyped(n.asExpr())
       or
       erasedByHand(n.asPat())
+      or
+      erasedPlace(n)
       or
       modeledSecret(n.asExpr()) and controlScope(enclosingFunction(n.asExpr()))
     }

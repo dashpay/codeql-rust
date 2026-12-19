@@ -299,6 +299,9 @@ private predicate erasesParam(Function f, int i) {
   )
 }
 
+/** Holds if a step of the code erases the whole of `place`. */
+predicate placeErasedWhole(Expr place) { erasesWhole(_, place) }
+
 /** Holds if a `cfg` may leave out the step at `i` of `list`, or part of it. */
 private predicate gatedStep(StmtList list, int i) {
   exists(Attr a | asksCfg(a) and a.getParentNode+() = elementAt(list, i))

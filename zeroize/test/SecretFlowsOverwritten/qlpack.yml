@@ -1,8 +1,6 @@
-name: testing/zeroize-wiping-function-returns-bare-bytes
+name: testing/zeroize-secret-flows-overwritten
 extractor: rust
 tests: .
-dataExtensions:
-  - "*.model.yml"
 dependencies:
   dashpay/codeql-rust-zeroize: "*"
   dashpay/codeql-rust-common: "*"

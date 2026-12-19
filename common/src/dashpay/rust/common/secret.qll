@@ -60,20 +60,6 @@ predicate growableType(FieldTypeRepr tr) {
 }
 
 /**
- * Holds if `f` decides something with a short-circuiting adapter, named `how`.
- *
- * Such adapters walk only as far as the first byte that settles the answer.
- */
-predicate stopsEarly(Function f, string how) {
-  exists(MethodCallExpr mc, string name |
-    mc.getEnclosingCallable() = f and
-    name = mc.getIdentifier().getText() and
-    name = ["all", "any", "position", "find", "contains", "starts_with", "ends_with"] and
-    how = name + "()"
-  )
-}
-
-/**
  * Holds if what the rule `rule` finds in the function or type at `path` is
  * ignored until fixed. A rule is a query id, and an empty one stands for all.
  *
@@ -91,12 +77,11 @@ private predicate leakRule(string id) {
   id =
     [
       "rust/subtle/secret-compared-with-eq", "rust/subtle/secret-decides-control",
-      "rust/subtle/secret-test-stops-early", "rust/subtle/secret-type-variable-time-eq",
-      "rust/zeroize/secret-copied-out-of-zeroizing", "rust/zeroize/secret-in-unwiped-local",
-      "rust/zeroize/secret-on-growable-buffer", "rust/zeroize/secret-returned-as-bare-bytes",
-      "rust/zeroize/secret-type-never-wiped", "rust/zeroize/secret-type-not-redacted",
-      "rust/zeroize/unsound-flat-wipe", "rust/zeroize/wipe-skipped-by-try",
-      "rust/zeroize/wiping-function-returns-bare-bytes"
+      "rust/subtle/secret-type-variable-time-eq", "rust/zeroize/secret-copied-out-of-zeroizing",
+      "rust/zeroize/secret-in-unwiped-local", "rust/zeroize/secret-on-growable-buffer",
+      "rust/zeroize/secret-returned-as-bare-bytes", "rust/zeroize/secret-type-never-wiped",
+      "rust/zeroize/secret-type-not-redacted", "rust/zeroize/unsound-flat-wipe",
+      "rust/zeroize/wipe-skipped-by-try"
     ]
 }
 
@@ -535,22 +520,6 @@ module Secret<SecretPolicySig P> {
     bytesExpr(e.(PrefixExpr).getExpr())
   }
 
-  /**
-   * Holds if `f` compares byte storage with `how`, which stops early.
-   *
-   * `==` on bytes compiles to `memcmp`, which stops at the first mismatch. The
-   * operand check keeps the rule on byte storage, so a flag or a length beside
-   * the secret is not reported. `variableTimeSecretTest` judges secrecy.
-   */
-  predicate comparesBytes(Function f, string how) {
-    exists(BinaryExpr be |
-      be.getEnclosingCallable() = f and
-      be.getOperatorName() = ["==", "!="] and
-      bytesExpr([be.getLhs(), be.getRhs()]) and
-      how = be.getOperatorName()
-    )
-  }
-
   /** Holds if nothing erases the secret material in `t`. */
   predicate unwipedSecret(TypeItem t) {
     enforcedSecretType(t) and
@@ -745,19 +714,6 @@ module Secret<SecretPolicySig P> {
     )
   }
 
-  /**
-   * Holds if `f` erases internally but hands the caller a bare `retType`.
-   *
-   * Erasing that copy is left to the caller. A `Zeroizing<..>` return is the
-   * wanted shape and a reference borrows, so neither is reported.
-   */
-  predicate leakedWipedBytes(Function f, string retType) {
-    P::enforcedFile(fileOf(f)) and
-    not isTestCode(f) and
-    wipesInBody(f) and
-    byteContainer(f.getRetType().getTypeRepr(), retType)
-  }
-
   /** Holds if `t` can be compared in a time that depends on its contents. */
   predicate variableTimeSecretEq(TypeItem t) {
     comparedSecret(t) and
@@ -769,30 +725,6 @@ module Secret<SecretPolicySig P> {
   predicate variableTimeSecretOrd(TypeItem t) {
     comparedSecret(t) and
     mayOrderInVariableTime(t)
-  }
-
-  /**
-   * Holds if `f`, a method of a secret type, answers a yes/no question about its
-   * own bytes in variable time, using `how`.
-   *
-   * The `eq` of `PartialEq` has its own rule. This covers predicates beside it,
-   * such as an `is_null` that returns at the first non-zero byte and so leaks
-   * the length of the leading run of zeroes.
-   */
-  predicate variableTimeSecretTest(Function f, string how) {
-    exists(TypeItem t, Impl i |
-      enforcedSecretType(t) and
-      i.getSelf() = t and
-      f = implItem(i) and
-      not isTestCode(f) and
-      not f = methodOf(t, "core::cmp::PartialEq", "eq") and
-      namedTypeItem(f.getRetType().getTypeRepr()) instanceof Builtins::Bool and
-      (
-        stopsEarly(f, how)
-        or
-        comparesBytes(f, how)
-      )
-    )
   }
 
   /**

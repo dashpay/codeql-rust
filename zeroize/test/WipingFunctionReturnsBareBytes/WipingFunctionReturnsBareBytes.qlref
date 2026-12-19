@@ -1,3 +1,0 @@
-query: WipingFunctionReturnsBareBytes.ql
-postprocess:
-  - dashpay/rust/common/test/InlineExpectationsTestQuery.ql
