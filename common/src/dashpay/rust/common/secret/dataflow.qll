@@ -404,6 +404,13 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /** Holds if `c` is a field of a tuple, struct or variant, or an element. */
+  private predicate builtContent(DataFlow::ContentSet c) {
+    exists(DataFlow::Content k | k = c.getAReadContent() |
+      k instanceof DataFlow::FieldContent or k instanceof DataFlow::ElementContent
+    )
+  }
+
   /** Tracks secret storage into places that do not erase it. */
   module SecretFlowConfig implements DataFlow::ConfigSig {
     predicate isSource(DataFlow::Node n) {
@@ -461,8 +468,9 @@ module SecretFlow<SecretPolicySig P> {
       )
     }
 
+    // A carrier holds the secret in its payload, which a sink still reads.
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and exists(c)
+      isSink(n) and builtContent(c)
     }
   }
 
@@ -501,7 +509,7 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and exists(c)
+      isSink(n) and builtContent(c)
     }
   }
 
@@ -709,11 +717,12 @@ module SecretFlow<SecretPolicySig P> {
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
 
-    // A constructor keeps a secret in a field, which a sink still reads, and
-    // so does a step out of sight that computes from the whole value.
+    // A constructor keeps a secret in a field, which a sink still reads. A
+    // step out of sight may compute from all a value holds, captures too.
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      (isSink(n) or readsWhole(n.asExpr())) and
-      exists(c)
+      isSink(n) and builtContent(c)
+      or
+      readsWhole(n.asExpr()) and exists(c)
     }
   }
 
