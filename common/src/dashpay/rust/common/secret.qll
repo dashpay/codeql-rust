@@ -360,7 +360,7 @@ module Secret<SecretPolicySig P> {
       (
         not exists(fieldTypeRepr(tr.getItem()))
         or
-        storageType(tr.getItem())
+        storageType(tr.getItem()) and not leavesToElements(tr)
         or
         fieldNotWiped(fieldTypeRepr(tr.getItem()))
       )
@@ -372,6 +372,50 @@ module Secret<SecretPolicySig P> {
       // A workspace wrapper holds what its own fields hold.
       exists(TypeItem w | w = tr.getItem() |
         isWorkspaceFile(fileOf(w)) and fieldNotWiped(fieldTypeRepr(w))
+      )
+    )
+  }
+
+  /**
+   * Holds if `tr` is storage that no row names, which holds an element that
+   * erases itself, or a workspace type that wraps such fields. What else it
+   * carries is judged as a carrier's would be.
+   */
+  private predicate leavesToElements(FieldTypeRepr tr) {
+    not storageRow(tr.getItem()) and
+    exists(TypeItem e | e = carriedRepr(tr).getItem() | wipesItself(e) or wrapsWipers(e))
+  }
+
+  /** Holds if `t` erases itself on drop, or is `Zeroizing`. */
+  private predicate wipesItself(TypeItem t) { t instanceof ZeroizingStruct or wipesDirectly(t) }
+
+  /**
+   * Holds if `w` is a workspace type with a field that erases itself, and
+   * every other field does too, is a scalar, or wraps such fields in turn.
+   */
+  private predicate wrapsWipers(TypeItem w) { holdsWipingField(w) and not mayLeaveUnerased(w) }
+
+  /** Holds if the workspace type `w` holds, at any depth, a wiping field. */
+  private predicate holdsWipingField(TypeItem w) {
+    isWorkspaceFile(fileOf(w)) and
+    exists(TypeItem i | i = fieldTypeRepr(w).getItem() | wipesItself(i) or holdsWipingField(i))
+  }
+
+  /**
+   * Holds if the workspace type `w` has a field that neither erases itself,
+   * nor is a scalar, nor is a workspace type whose fields all do the same.
+   */
+  private predicate mayLeaveUnerased(TypeItem w) {
+    isWorkspaceFile(fileOf(w)) and
+    exists(FieldTypeRepr f | f = fieldTypeRepr(w) |
+      not wipesItself(f.getItem()) and
+      not f.getItem() instanceof ScalarItem and
+      (
+        not isWorkspaceFile(fileOf(f.getItem()))
+        or
+        not exists(fieldTypeRepr(f.getItem()))
+        or
+        mayLeaveUnerased(f.getItem())
       )
     )
   }

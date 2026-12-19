@@ -249,8 +249,8 @@ private Trait boundTrait(TypeBound b) {
 /**
  * Holds if the dependency type at `path` is raw storage, as an array is.
  *
- * It erases nothing on drop, and a secret in it is the holder's to erase.
- * Rows live in `defaults.model.yml`.
+ * It erases nothing on drop, and a secret in it is the holder's to erase. A
+ * type that derefs to a slice needs no row. Rows live in `defaults.model.yml`.
  */
 extensible predicate storageTypes(string path);
 
@@ -259,8 +259,25 @@ private class StorageType extends ModelPath {
   StorageType() { storageTypes(this) }
 }
 
-/** Holds if the dependency type `t` is raw storage. */
-predicate storageType(TypeItem t) { t = itemOf(any(StorageType p)) }
+/** Holds if a `storageTypes` row names the dependency type `t`. */
+predicate storageRow(TypeItem t) { t = itemOf(any(StorageType p)) }
+
+/**
+ * Holds if the dependency type `t` is raw storage: it derefs to a slice, or a
+ * row names it.
+ */
+predicate storageType(TypeItem t) {
+  storageRow(t)
+  or
+  not isWorkspaceFile(fileOf(t)) and
+  exists(Impl i, TypeAlias target |
+    i.getSelf() = t and
+    i.getTrait().getCanonicalPath() = "core::ops::deref::Deref" and
+    target = implItem(i) and
+    target.getName().getText() = "Target" and
+    target.getTypeRepr() instanceof SliceTypeRepr
+  )
+}
 
 /** Holds if `t` erases its own storage, without delegating to a field. */
 predicate wipesDirectly(TypeItem t) {
