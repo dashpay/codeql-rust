@@ -146,3 +146,13 @@ pub fn drawn_point() -> u8 {
     let p = Point::mul_base(&draw_word());
     if p.0 & 1 != 0 { 1 } else { 0 }
 }
+
+// A view the workspace declares and implements nowhere.
+pub trait View {
+    fn as_slice(&self) -> &[u8];
+}
+
+// Branches on the first byte of a view of a parameter a row names.
+pub fn viewed<V: View>(v: &V) -> u8 {
+    if v.as_slice()[0] == 0 { 1 } else { 0 } // $ Alert
+}
