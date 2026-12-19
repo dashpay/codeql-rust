@@ -52,22 +52,24 @@ private class IgnoredType extends ModelPath {
 }
 
 /**
- * Holds if a variable named `name` carries a secret, whatever its type.
+ * Holds if the parameters and locals named `name` in the function, module or
+ * crate at `path` carry a secret, whatever their type.
  *
- * The flow starts from every read of it, parameters included. Rows live in
- * `defaults.model.yml`.
- */
-extensible private predicate secretVariables(string name);
-
-/**
- * Holds if the parameter `name` of the function at `path` carries a secret,
- * for the constant-time rule. Rows live in `defaults.model.yml`.
+ * The flow starts from every read of one. Rows live in `defaults.model.yml`.
  */
 extensible private predicate secretParameters(string path, string name);
 
 /** A path a `secretParameters` row names. */
-private class SecretParameterPath extends ModelPath {
+private class SecretParameterPath extends ScopePath {
   SecretParameterPath() { secretParameters(this, _) }
+}
+
+/** Holds if `v` is a variable that a `secretParameters` row names. */
+private predicate namedSecret(Variable v) {
+  exists(SecretParameterPath p |
+    secretParameters(p, v.getText()) and
+    enclosingFunction(v.getPat()) = itemWithin(p)
+  )
 }
 
 /**
@@ -178,19 +180,14 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Holds if `va` reads a variable that a `secretVariables` row names. */
+  /** Holds if `va` reads a variable that a `secretParameters` row names. */
   private predicate secretVariable(VariableAccess va) {
-    secretVariables(va.getVariable().getText()) and flowScope(enclosingFunction(va))
+    namedSecret(va.getVariable()) and flowScope(enclosingFunction(va))
   }
 
-  /** Holds if `va` reads a parameter that a `secretParameters` row names. */
+  /** Holds if `va` reads a variable that a `secretParameters` row names. */
   private predicate secretParameter(VariableAccess va) {
-    controlScope(enclosingFunction(va)) and
-    exists(SecretParameterPath p, Function f |
-      f = itemOf(p) and
-      secretParameters(p, va.getVariable().getText()) and
-      va.getVariable().getPat() = f.getParamList().getAParam().getPat()
-    )
+    controlScope(enclosingFunction(va)) and namedSecret(va.getVariable())
   }
 
   /**
@@ -525,11 +522,6 @@ module SecretFlow<SecretPolicySig P> {
   /** Holds if `e` is a float, which divides in constant time. */
   private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }
 
-  /** Holds if `va` reads a variable that a `secretVariables` row names. */
-  private predicate controlVariable(VariableAccess va) {
-    secretVariables(va.getVariable().getText()) and controlScope(enclosingFunction(va))
-  }
-
   /**
    * Tracks secret material into what decides control flow or an address.
    *
@@ -540,8 +532,6 @@ module SecretFlow<SecretPolicySig P> {
   module SecretControlConfig implements DataFlow::ConfigSig {
     predicate isSource(DataFlow::Node n) {
       secretRead(n.asExpr())
-      or
-      controlVariable(n.asExpr())
       or
       secretParameter(n.asExpr())
       or
@@ -571,7 +561,6 @@ module SecretFlow<SecretPolicySig P> {
         t = itemOf(any(IgnoredType p))
       ) and
       // A row that names the value itself outranks what its type says.
-      not controlVariable(n.asExpr()) and
       not secretParameter(n.asExpr())
     }
 
