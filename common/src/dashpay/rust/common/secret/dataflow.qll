@@ -919,28 +919,9 @@ module SecretFlow<SecretPolicySig P> {
     exists(DataFlow::Node sink | e = sink.asExpr() | Control::flowTo(sink))
   }
 
-  /**
-   * Holds if a value declared secret reaches `sink` from a source in the same
-   * directory, the module tree that owns it. Farther on, the trait calls it
-   * passes through carry it into code that never held it.
-   */
-  predicate declaredSecretReaches(DataFlow::Node sink) {
-    exists(DataFlow::Node src |
-      Storage::flow(src, sink) and
-      SecretFlowConfig::isSource(src, TDeclared()) and
-      fileOf(src.asExpr()).getParentContainer() = fileOf(sink.asExpr()).getParentContainer()
-    )
-  }
-
-  /** Holds if secret material reaches the sink `e` by either flow. */
+  /** Holds if secret material reaches the sink `e`. */
   predicate secretReaches(Expr e) {
-    exists(DataFlow::Node sink | e = sink.asExpr() |
-      exists(DataFlow::Node src | Storage::flow(src, sink) |
-        SecretFlowConfig::isSource(src, TStored())
-      )
-      or
-      declaredSecretReaches(sink)
-    )
+    exists(DataFlow::Node sink | e = sink.asExpr() | Storage::flowTo(sink))
   }
 
   /** Holds if secret material is returned by `e` as bare bytes. */
