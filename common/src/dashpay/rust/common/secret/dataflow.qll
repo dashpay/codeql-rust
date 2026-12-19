@@ -180,16 +180,18 @@ module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
 
   /**
-   * Holds if the unit holding `f` defines a secret type, or has a variable
-   * outside test code that a `secretParameters` row names.
+   * Holds if the unit holding `f` defines a secret type, or holds a variable,
+   * a call or a value that a row says is secret.
+   *
+   * A crate that keeps its secrets in plain arrays declares no secret type.
    */
   private predicate holdsSecrets(File f) {
-    exists(TypeItem t | S::enforcedSecretType(t) and P::unitOf(fileOf(t)) = P::unitOf(f))
-    or
-    exists(Variable v |
-      namedSecret(v) and
-      not isTestCode(v.getPat()) and
-      P::unitOf(fileOf(v.getPat())) = P::unitOf(f)
+    exists(File g | P::unitOf(g) = P::unitOf(f) |
+      exists(TypeItem t | S::enforcedSecretType(t) and g = fileOf(t))
+      or
+      exists(Variable v | namedSecret(v) and not isTestCode(v.getPat()) and g = fileOf(v.getPat()))
+      or
+      exists(Expr e | modeledSecret(e) and g = fileOf(e))
     )
   }
 
