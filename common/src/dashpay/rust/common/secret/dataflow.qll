@@ -628,7 +628,7 @@ module SecretFlow<SecretPolicySig P> {
       SecretFlowConfig::isAdditionalFlowStep(a, b) and
       // A buffer an opaque call writes holds the secret only after the call.
       not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
-        not afterLending(call, b.asExpr().(VariableAccess).getVariable(), cfgNode(b.asExpr()))
+        not readAfterLending(call, b.asExpr())
       )
       or
       // A method out of sight may compute its result from a secret receiver or
@@ -650,7 +650,7 @@ module SecretFlow<SecretPolicySig P> {
         a.asExpr() = call.getAnArgument() and
         lent != a.asExpr() and
         b.asExpr() = v.getAnAccess() and
-        afterLending(call, v, cfgNode(b.asExpr()))
+        readAfterLending(call, b.asExpr())
       )
       or
       exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
@@ -776,9 +776,15 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /** Holds if `e` reads or borrows a local after `call` lends it. */
+  private predicate readAfterLending(Call call, VariableAccess e) {
+    not e instanceof VariableWriteAccess and
+    afterLending(call, e.getVariable(), cfgNode(e))
+  }
+
   /**
-   * Holds if `n` runs after `call` lends `v`, before `v` is bound again, so a
-   * read at `n` may see what the call wrote.
+   * Holds if `n` runs after `call` lends `v`, before `v` is bound or assigned
+   * again, so a read at `n` may see what the call wrote.
    */
   private predicate afterLending(Call call, Variable v, CfgNode n) {
     (
@@ -786,7 +792,8 @@ module SecretFlow<SecretPolicySig P> {
       or
       exists(CfgNode m | afterLending(call, v, m) and n = m.getASuccessor())
     ) and
-    not n = cfgNode(v.getPat())
+    not n = cfgNode(v.getPat()) and
+    not n = cfgNode(any(AssignmentExpr ae | ae.getLhs() = v.getAnAccess()))
   }
 
   /**
