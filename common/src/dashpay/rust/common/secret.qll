@@ -164,6 +164,21 @@ private predicate takesApart(Pat whole, Expr e) {
   exists(ForExpr f | f.getPat() = whole and f.getIterable() = e)
 }
 
+/**
+ * Holds if `p` binds a borrow of part of a value that its pattern matches
+ * through a reference, with no `&` in the pattern to take the value itself.
+ * Inference may give such a binding the type of the part.
+ *
+ * A `for` binds what the iterator yields, which may be owned.
+ */
+private predicate boundThroughBorrow(IdentPat p) {
+  exists(Pat whole, Expr e | takesApart(whole, e) and whole = p.getParentNode*() |
+    borrowTyped(e) and
+    not whole = any(ForExpr f).getPat() and
+    not exists(RefPat r | r = p.getParentNode+() and whole = r.getParentNode*())
+  )
+}
+
 /** Holds if the `Option` that `p` binds holds a tuple with a scalar at `i`. */
 private predicate holdsScalarAt(Pat p, int i) {
   exists(TI::TypePath tuple |
@@ -784,6 +799,7 @@ module Secret<SecretPolicySig P> {
     not p.isRef() and
     not p = any(Function f).getParamList().getAParam().getPat() and
     not derivedFunction(enclosingFunction(p)) and
+    not boundThroughBorrow(p) and
     localScope(enclosingFunction(p))
   }
 

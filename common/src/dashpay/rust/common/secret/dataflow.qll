@@ -252,6 +252,43 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /**
+   * Holds if `p` binds secret storage that a pattern takes out of a value, as
+   * `let Key(bytes) = key` or `let Named { bytes, .. } = named` do, or a part
+   * of it a tuple pattern within takes.
+   */
+  predicate secretBinding(IdentPat p) {
+    exists(Pat field, TypeRepr fr, TypeItem t |
+      boundField(field, fr) and
+      fr = writtenFieldType(t) and
+      S::secretType(t) and
+      P::declaredSecret(t) and
+      not t = itemOf(any(IgnoredType i)) and
+      not scalarRepr(fr) and
+      not isTestCode(p)
+    |
+      p = field
+      or
+      p = tuplePart(field) and not scalarTyped(p)
+    )
+  }
+
+  /** Gets a part of what `pat` binds that tuple patterns within it take. */
+  private Pat tuplePart(Pat pat) { result = [pat, tuplePart(pat)].(TuplePat).getAField() }
+
+  /** Holds if the pattern `field` takes the field written as `fr`. */
+  private predicate boundField(Pat field, TypeRepr fr) {
+    exists(TupleStructPat tp, int i | field = tp.getField(i) |
+      fr = tp.getTupleField(i).getTypeRepr()
+    )
+    or
+    exists(StructPat sp, StructPatField f |
+      f = sp.getStructPatFieldList().getAField() and field = f.getPat()
+    |
+      fr = sp.getStructField(f.getFieldName()).getTypeRepr()
+    )
+  }
+
+  /**
    * Holds if `e` converts secret material into a non-secret workspace type or a
    * scalar, which the type system declares public.
    */
@@ -369,7 +406,9 @@ module SecretFlow<SecretPolicySig P> {
 
   /** Tracks secret storage into places that do not erase it. */
   module SecretFlowConfig implements DataFlow::ConfigSig {
-    predicate isSource(DataFlow::Node n) { secretRead(n.asExpr()) or secretVariable(n.asExpr()) }
+    predicate isSource(DataFlow::Node n) {
+      secretRead(n.asExpr()) or secretBinding(n.asPat()) or secretVariable(n.asExpr())
+    }
 
     predicate isSink(DataFlow::Node n) {
       (
