@@ -37,6 +37,15 @@ private class IgnoreSinkPath extends ModelPath {
   IgnoreSinkPath() { ignoreSinks(this, _) }
 }
 
+/** Holds if the `ignoreSinks` row `path`, `local` names no local there. */
+predicate strayLocalRow(string path, string local) {
+  exists(IgnoreSinkPath p, Function f | p = path and f = itemOf(p) |
+    ignoreSinks(p, local) and
+    workspaceRow(p) and
+    not exists(Variable v | v.getText() = local and enclosingFunction(v.getPat()) = f)
+  )
+}
+
 /**
  * Holds if the type at `path` is not treated as secret.
  *
@@ -52,39 +61,52 @@ private class IgnoredType extends ModelPath {
 }
 
 /**
- * Holds if a variable named `name` carries a secret, whatever its type.
+ * Holds if the parameters and locals named `name` in the function, module or
+ * crate at `path` carry a secret, whatever their type.
  *
- * The flow starts from every read of it, parameters included. Rows live in
- * `defaults.model.yml`.
- */
-extensible private predicate secretVariables(string name);
-
-/**
- * Holds if the parameter `name` of the function at `path` carries a secret,
- * for the constant-time rule. Rows live in `defaults.model.yml`.
+ * The flow starts from every read of one. Rows live in `defaults.model.yml`.
  */
 extensible private predicate secretParameters(string path, string name);
 
 /** A path a `secretParameters` row names. */
-private class SecretParameterPath extends ModelPath {
+private class SecretParameterPath extends ScopePath {
   SecretParameterPath() { secretParameters(this, _) }
 }
 
+/** Holds if the `secretParameters` row `path`, `name` names no variable. */
+predicate strayVariableRow(string path, string name) {
+  exists(SecretParameterPath p | p = path and exists(itemWithin(p)) |
+    secretParameters(p, name) and
+    workspaceRow(p) and
+    not exists(Variable v | v.getText() = name and enclosingFunction(v.getPat()) = itemWithin(p))
+  )
+}
+
+/** Holds if `v` is a variable that a `secretParameters` row names. */
+private predicate namedSecret(Variable v) {
+  exists(SecretParameterPath p |
+    secretParameters(p, v.getText()) and
+    enclosingFunction(v.getPat()) = itemWithin(p)
+  )
+}
+
 /**
- * Holds if the function at `path`, or every method of the type at `path`,
- * must decide no branch, loop bound, index or division on a secret, as must
- * the workspace functions it calls. Rows live in `defaults.model.yml`.
+ * Holds if what `path` names must decide no branch, loop bound, index or
+ * division on a secret: a function, the methods of a type, or the functions
+ * of a module or a crate, and the workspace functions those call.
+ *
+ * Rows live in `defaults.model.yml`.
  */
 extensible private predicate constantTimeTargets(string path);
 
 /** A path a `constantTimeTargets` row names. */
-private class ConstantTimeTargetPath extends ModelPath {
+private class ConstantTimeTargetPath extends ScopePath {
   ConstantTimeTargetPath() { constantTimeTargets(this) }
 }
 
 /**
- * Holds if the item at `path` carries a secret: a type in each of its values,
- * a function in what it returns. Rows live in `defaults.model.yml`.
+ * Holds if the function at `path` returns a secret. A type whose values are
+ * secret takes a `secretTypes` row. Rows live in `defaults.model.yml`.
  */
 extensible private predicate secretValues(string path);
 
@@ -93,20 +115,18 @@ private class SecretValuePath extends ModelPath {
   SecretValuePath() { secretValues(this) }
 }
 
-/** Holds if `t` is a type a `secretValues` row names. */
-private predicate secretValueType(TypeItem t) { t = itemOf(any(SecretValuePath p)) }
-
 /**
- * Holds if `e` is a value of a type, or a borrow of one, or the result of a
- * call to a function or an impl of a trait function, that a `secretValues`
- * row names.
+ * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
+ * row names, or the result of a call to a function or an impl of a trait
+ * function that a `secretValues` row names.
  *
  * The impls of a named type build its values from nothing secret, but what
- * they are handed is as secret as anywhere else.
+ * they are handed is as secret as anywhere else. A derived erase only writes.
  */
 private predicate modeledSecret(Expr e) {
   exists(TypeItem t | t = borrowedItem(e) |
-    secretValueType(t) and
+    isSecretType(t) and
+    not derivedErase(enclosingFunction(e)) and
     (
       not enclosingFunction(e) = implItem(any(Impl i | i.getSelf() = t))
       or
@@ -118,6 +138,14 @@ private predicate modeledSecret(Expr e) {
     f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
   |
     f = g or f.implements(g)
+  )
+}
+
+/** Holds if `f` is in a `Zeroize` or `Drop` impl that a derive writes. */
+private predicate derivedErase(Function f) {
+  exists(Impl i | f = implItem(i) |
+    i = any(TypeItem t).getADeriveMacroExpansion().getItem(_) and
+    i.getTrait().getCanonicalPath() = ["zeroize::Zeroize", "core::ops::drop::Drop"]
   )
 }
 
@@ -176,19 +204,14 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Holds if `va` reads a variable that a `secretVariables` row names. */
+  /** Holds if `va` reads a variable that a `secretParameters` row names. */
   private predicate secretVariable(VariableAccess va) {
-    secretVariables(va.getVariable().getText()) and flowScope(enclosingFunction(va))
+    namedSecret(va.getVariable()) and flowScope(enclosingFunction(va))
   }
 
-  /** Holds if `va` reads a parameter that a `secretParameters` row names. */
+  /** Holds if `va` reads a variable that a `secretParameters` row names. */
   private predicate secretParameter(VariableAccess va) {
-    controlScope(enclosingFunction(va)) and
-    exists(SecretParameterPath p, Function f |
-      f = itemOf(p) and
-      secretParameters(p, va.getVariable().getText()) and
-      va.getVariable().getPat() = f.getParamList().getAParam().getPat()
-    )
+    controlScope(enclosingFunction(va)) and namedSecret(va.getVariable())
   }
 
   /**
@@ -429,11 +452,11 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * Holds if `f` is a function a `constantTimeTargets` row names, a method of
-   * a type one names, or a workspace function one of those calls, at any
-   * depth.
+   * a type one names, one within a module or crate one names, or a workspace
+   * function one of those calls, at any depth.
    */
   private predicate targetedConstantTime(Function f) {
-    exists(Item target | target = itemOf(any(ConstantTimeTargetPath p)) |
+    exists(Item target | target = itemWithin(any(ConstantTimeTargetPath p)) |
       f = target
       or
       exists(Impl i | i.getSelf() = target and f = implItem(i))
@@ -449,12 +472,9 @@ module SecretFlow<SecretPolicySig P> {
    * Holds if `f` must decide no branch, loop bound, index or division on a
    * secret.
    *
-   * That is a function of a constant-time crate, or one a
-   * `constantTimeTargets` row reaches.
+   * That is a function a `constantTimeTargets` row reaches.
    */
-  predicate constantTimeScope(Function f) {
-    P::constantTimeFile(fileOf(f)) or targetedConstantTime(f)
-  }
+  predicate constantTimeScope(Function f) { targetedConstantTime(f) }
 
   /**
    * Holds if `e` decides control flow or a memory address.
@@ -526,11 +546,6 @@ module SecretFlow<SecretPolicySig P> {
   /** Holds if `e` is a float, which divides in constant time. */
   private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }
 
-  /** Holds if `va` reads a variable that a `secretVariables` row names. */
-  private predicate controlVariable(VariableAccess va) {
-    secretVariables(va.getVariable().getText()) and controlScope(enclosingFunction(va))
-  }
-
   /**
    * Tracks secret material into what decides control flow or an address.
    *
@@ -541,8 +556,6 @@ module SecretFlow<SecretPolicySig P> {
   module SecretControlConfig implements DataFlow::ConfigSig {
     predicate isSource(DataFlow::Node n) {
       secretRead(n.asExpr())
-      or
-      controlVariable(n.asExpr())
       or
       secretParameter(n.asExpr())
       or
@@ -565,14 +578,13 @@ module SecretFlow<SecretPolicySig P> {
       exists(TypeItem t | t = inferredItem(n.asExpr()) |
         isWorkspaceFile(fileOf(t)) and
         not S::secretType(t) and
-        not secretValueType(t) and
+        not isSecretType(t) and
         not wipesDirectly(t)
         or
         not isWorkspaceFile(fileOf(t)) and
         t = itemOf(any(IgnoredType p))
       ) and
       // A row that names the value itself outranks what its type says.
-      not controlVariable(n.asExpr()) and
       not secretParameter(n.asExpr())
     }
 

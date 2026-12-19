@@ -198,7 +198,9 @@ predicate wipesSelf(TypeItem t) {
 /**
  * Holds if the dependency type at `path` erases itself on drop.
  *
- * The extractor leaves dependency bodies out. Rows live in `defaults.model.yml`.
+ * The extractor leaves dependency bodies out, so a type that erases in its
+ * `Drop` and declares no marker needs a row. Rows live in
+ * `defaults.model.yml`.
  */
 extensible predicate erasingTypes(string path);
 
@@ -207,14 +209,48 @@ private class ErasingType extends ModelPath {
   ErasingType() { erasingTypes(this) }
 }
 
-/** Holds if the dependency type `t` erases itself on drop. */
-predicate externalWiper(TypeItem t) { t = itemOf(any(ErasingType p)) }
+/**
+ * Holds if the dependency type `t` erases itself on drop.
+ *
+ * It implements `ZeroizeOnDrop` whatever it holds, one derive gives it both
+ * `Zeroize` and `Drop`, or a row names it. An impl that asks the same of a
+ * parameter, as `Option` does, promises nothing.
+ */
+predicate externalWiper(TypeItem t) {
+  t = itemOf(any(ErasingType p))
+  or
+  not isWorkspaceFile(fileOf(t)) and
+  (
+    exists(Impl i | i.getSelf() = t and isZeroizeOnDrop(i.getTrait()) |
+      not exists(TypeBound b | isZeroizeOnDrop(boundTrait(b)) |
+        b.getParentNode+() = [i.getGenericParamList().(AstNode), i.getWhereClause()]
+      )
+    )
+    or
+    exists(MacroItems e | e = t.getADeriveMacroExpansion() |
+      derivedTrait(e) = "zeroize::Zeroize" and derivedTrait(e) = "core::ops::drop::Drop"
+    )
+  )
+}
+
+/** Gets the path of a trait that an impl in the expansion `e` implements. */
+private string derivedTrait(MacroItems e) {
+  result = e.getItem(_).(Impl).getTrait().getCanonicalPath()
+}
+
+/** Holds if `t` is the `ZeroizeOnDrop` trait of the `zeroize` crate. */
+private predicate isZeroizeOnDrop(Trait t) { t.getCanonicalPath() = "zeroize::ZeroizeOnDrop" }
+
+/** Gets the trait the bound `b` names. */
+private Trait boundTrait(TypeBound b) {
+  result = resolvePath(b.getTypeRepr().(PathTypeRepr).getPath())
+}
 
 /**
  * Holds if the dependency type at `path` is raw storage, as an array is.
  *
- * It erases nothing on drop, and a secret in it is the holder's to erase.
- * Rows live in `defaults.model.yml`.
+ * It erases nothing on drop, and a secret in it is the holder's to erase. A
+ * type that derefs to a slice needs no row. Rows live in `defaults.model.yml`.
  */
 extensible predicate storageTypes(string path);
 
@@ -223,8 +259,22 @@ private class StorageType extends ModelPath {
   StorageType() { storageTypes(this) }
 }
 
-/** Holds if the dependency type `t` is raw storage. */
-predicate storageType(TypeItem t) { t = itemOf(any(StorageType p)) }
+/**
+ * Holds if the dependency type `t` is raw storage: it derefs to a slice, or a
+ * row names it.
+ */
+predicate storageType(TypeItem t) {
+  t = itemOf(any(StorageType p))
+  or
+  not isWorkspaceFile(fileOf(t)) and
+  exists(Impl i, TypeAlias target |
+    i.getSelf() = t and
+    i.getTrait().getCanonicalPath() = "core::ops::deref::Deref" and
+    target = implItem(i) and
+    target.getName().getText() = "Target" and
+    target.getTypeRepr() instanceof SliceTypeRepr
+  )
+}
 
 /** Holds if `t` erases its own storage, without delegating to a field. */
 predicate wipesDirectly(TypeItem t) {

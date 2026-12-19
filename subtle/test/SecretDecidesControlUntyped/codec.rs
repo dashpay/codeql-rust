@@ -65,3 +65,21 @@ pub fn encode_into(ek: &[u8], out: &mut [u16]) -> Result<u16, ()> {
     }
     Ok(out[0])
 }
+
+// Branches on a local that a row names for this function.
+pub fn derive(bytes: &[u8]) -> u8 {
+    let seed = bytes[0];
+    if seed & 1 == 1 { 1 } else { 0 } // $ Alert
+}
+
+// Every function of a module a row names has the secret.
+pub mod inner {
+    pub fn mix(nonce: u8) -> u8 {
+        if nonce & 1 == 1 { 1 } else { 0 } // $ Alert
+    }
+}
+
+// A function outside that module does not.
+pub fn mix(nonce: u8) -> u8 {
+    if nonce & 1 == 1 { 1 } else { 0 }
+}

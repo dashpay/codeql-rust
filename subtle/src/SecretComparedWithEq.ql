@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   Flow::variableTimeCompareEscape(e) and
   message = "secret material is compared with `==` or `!=`, which stops early" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/subtle/secret-compared-with-eq")
 select e, message

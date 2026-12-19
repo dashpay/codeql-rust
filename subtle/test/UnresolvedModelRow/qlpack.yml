@@ -1,0 +1,8 @@
+name: testing/subtle-unresolved-model-row
+extractor: rust
+tests: .
+dataExtensions:
+  - "*.model.yml"
+dependencies:
+  dashpay/codeql-rust-subtle: "*"
+  dashpay/codeql-rust-common: "*"

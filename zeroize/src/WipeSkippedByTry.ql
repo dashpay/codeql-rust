@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   Secrets::skippedWipe(_, e) and
   message = "secret material is held past a `?` that skips its wipe" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/wipe-skipped-by-try")
 select e, message

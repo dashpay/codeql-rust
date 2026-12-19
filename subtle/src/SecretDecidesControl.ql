@@ -20,5 +20,5 @@ from Locatable e, string message
 where
   Flow::secretControlEscape(e) and
   message = "secret material decides a branch, a loop, an index or a division" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/subtle/secret-decides-control")
 select e, message

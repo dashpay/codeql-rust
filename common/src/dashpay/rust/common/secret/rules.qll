@@ -24,8 +24,6 @@ module Policy implements SecretPolicySig {
   predicate enforcedFile(File f) { isWorkspaceFile(f) }
 
   string unitOf(File f) { result = crateOf(f) }
-
-  predicate constantTimeFile(File f) { isConstantTimeCrate(f) }
 }
 
 module Secrets = Secret<Policy>;

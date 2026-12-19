@@ -46,6 +46,21 @@ one, most findings will be missed.**
        - ["wallet::keys::SigningKey"]
    ```
 
+   Every path is written in full, starting with its crate. A scope is a function, a module or a crate, and stands for
+   every function in it. `constantTimeTargets` also takes a type, for its methods. An item is a function or a type.
+
+   | Extensible            | Columns         | Meaning                                                           |
+   | --------------------- | --------------- | ----------------------------------------------------------------- |
+   | `secretTypes`         | type            | Its values are secret.                                            |
+   | `secretParameters`    | scope, variable | That variable is secret in the scope.                             |
+   | `secretValues`        | function        | What it returns is secret.                                        |
+   | `constantTimeTargets` | scope           | Its functions, and those they call, run in constant time.         |
+   | `ignoreLeak`          | item, query id  | What the query finds in the item is ignored. `""` stands for all. |
+   | `ignoreSinks`         | function, local | The local was audited by hand.                                    |
+
+   Types of dependencies that erase themselves on drop, or that deref to a slice, are seen without a row. A row that
+   names nothing is reported by `UnresolvedModelRow` and `UnmatchedPathRow`, which both packs ship.
+
 3. Optionally, run [`gen_srclines.py`](./contrib/gen_srclines.py) from the same release before each analysis. CodeQL
    doesn't record the contents of `#[cfg(..)]` and `#[cfg_attr(..)]`, which this compensates for by preprocessing your
    sources. This may require additional integration with your lint/CI workflow.

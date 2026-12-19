@@ -63,6 +63,18 @@ pub fn kept_named(seed: u8) -> u8 {
     key[0]
 }
 
+// A parameter that a row names for this function fills a local.
+pub fn kept_nonce(nonce: &[u8; 32]) -> u8 {
+    let held = *nonce; // $ Alert
+    held[0]
+}
+
+// The same name in another function is public.
+pub fn kept_other(nonce: &[u8; 32]) -> u8 {
+    let held = *nonce;
+    held[0]
+}
+
 fn prf(prk: &[u8; 32], prev: Option<&[u8; 32]>, counter: u8) -> [u8; 32] {
     let mut out = *prk;
     if let Some(p) = prev {
@@ -141,4 +153,23 @@ pub fn halves(key: &Key) -> Result<([u8; 32], [u8; 32]), ()> {
 pub fn maybe_tagged(key: &Key) -> (Option<[u8; 32]>, u8) {
     let copy = key.0;
     (Some(copy), 1)
+}
+
+// A dependency cipher declared secret, which erases itself on drop.
+pub fn ciphered(key: &Key) -> usize {
+    let cipher: aes::Aes128 = aes::cipher::KeyInit::new_from_slice(&key.0[..16]).unwrap();
+    core::mem::size_of_val(&cipher)
+}
+
+// A dependency key declared secret, whose derive erases it on drop.
+pub fn signing(key: &Key) -> usize {
+    let sk: blst::min_pk::SecretKey = blst::min_pk::SecretKey::key_gen(&key.0, &[]).unwrap();
+    core::mem::size_of_val(&sk)
+}
+
+// A dependency array declared secret, which erases on drop only what does.
+pub fn arrayed(key: &Key) -> u8 {
+    let mut held: Array<u8, U64> = Array::default(); // $ Alert
+    held[0] = key.0[0];
+    held[0]
 }

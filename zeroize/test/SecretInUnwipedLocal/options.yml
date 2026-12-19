@@ -3,3 +3,5 @@ qltest_dependencies:
   - zeroize = { version = "1.8", features = ["derive"] }
   - arrayvec = { version = "0.7" }
   - hybrid-array = { version = "0.4", features = ["zeroize"] }
+  - aes = { version = "0.9", features = ["zeroize"] }
+  - blst = { version = "0.3" }
