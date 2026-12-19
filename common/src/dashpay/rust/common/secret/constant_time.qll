@@ -13,6 +13,7 @@ import dashpay.rust.common.secret.subtle
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
 private import codeql.rust.internal.PathResolution
 private import codeql.rust.internal.typeinference.Type as T
@@ -444,8 +445,13 @@ private FieldTypeRepr typeIn(FieldList fields) {
   not holdsNothing(result)
 }
 
-/** Holds if `i` is a carrier whose `eq` is that of the one value it carries. */
+/**
+ * Holds if `i` is a carrier whose `eq` is that of the one value it carries. A
+ * reference is, unlike a pointer, which compares as its address.
+ */
 private predicate carriesOne(TypeItem i) {
+  i instanceof Builtins::RefSharedType or
+  i instanceof Builtins::RefMutType or
   i instanceof OptionEnum or
   i instanceof ZeroizingStruct or
   i.(Addressable).getCanonicalPath() = "alloc::boxed::Box"
