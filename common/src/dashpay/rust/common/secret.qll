@@ -86,6 +86,25 @@ private class IgnoreLeakPath extends ItemPath {
   IgnoreLeakPath() { ignoreLeak(this, _) }
 }
 
+/** Holds if `id` is the id of a query that an `ignoreLeak` row may name. */
+private predicate leakRule(string id) {
+  id =
+    [
+      "rust/subtle/secret-compared-with-eq", "rust/subtle/secret-decides-control",
+      "rust/subtle/secret-test-stops-early", "rust/subtle/secret-type-variable-time-eq",
+      "rust/zeroize/secret-copied-out-of-zeroizing", "rust/zeroize/secret-in-unwiped-local",
+      "rust/zeroize/secret-on-growable-buffer", "rust/zeroize/secret-returned-as-bare-bytes",
+      "rust/zeroize/secret-type-never-wiped", "rust/zeroize/secret-type-not-redacted",
+      "rust/zeroize/unsound-flat-wipe", "rust/zeroize/wipe-skipped-by-try",
+      "rust/zeroize/wiping-function-returns-bare-bytes"
+    ]
+}
+
+/** Holds if the `ignoreLeak` row `path`, `rule` names no query. */
+predicate strayRuleRow(string path, string rule) {
+  ignoreLeak(path, rule) and rule != "" and not leakRule(rule)
+}
+
 /**
  * Holds if `f` comes from a derive.
  *
