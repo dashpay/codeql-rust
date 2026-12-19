@@ -174,7 +174,7 @@ private Expr lentBy(Expr e) {
 
 /** Holds if `t` declares that it erases, through `Zeroize` or `ZeroizeOnDrop`. */
 predicate declaresErase(TypeItem t) {
-  isWorkspaceFile(fileOf(t)) and hasTrait(t, ["Zeroize", "ZeroizeOnDrop"])
+  isWorkspaceFile(fileOf(t)) and hasTrait(t, ["zeroize::Zeroize", "zeroize::ZeroizeOnDrop"])
 }
 
 /**
@@ -184,9 +184,9 @@ predicate declaresErase(TypeItem t) {
  * impl proves nothing either, so its body must erase something `self` holds.
  */
 predicate wipesSelf(TypeItem t) {
-  isWorkspaceFile(fileOf(t)) and hasTrait(t, "ZeroizeOnDrop")
+  isWorkspaceFile(fileOf(t)) and hasTrait(t, "zeroize::ZeroizeOnDrop")
   or
-  exists(Function d | d = methodOf(t, "Drop", "drop") |
+  exists(Function d | d = methodOf(t, "core::ops::drop::Drop", "drop") |
     isWorkspaceFile(fileOf(d)) and erasesOwn(d)
     or
     dropErasesWhole(t, d)

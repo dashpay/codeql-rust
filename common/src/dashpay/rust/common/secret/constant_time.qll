@@ -492,7 +492,7 @@ private predicate standardDerive(TypeItem t, Function eq) {
     i = t.getADeriveMacroExpansion().getItem(_) and
     i.getSelf() = t and
     eq = implItem(i) and
-    eq = methodOf(t, "PartialEq", "eq")
+    eq = methodOf(t, "core::cmp::PartialEq", "eq")
   ) and
   exists(TupleExpr pair |
     pair = eq.getFunctionBody().getStmtList().getTailExpr().(MatchExpr).getScrutinee() and
@@ -512,7 +512,7 @@ private predicate standardDerive(TypeItem t, Function eq) {
 /** Holds if another type has an `eq` of its own that takes a `t`. */
 private predicate comparesFromOutside(TypeItem t) {
   exists(Impl i, TypeMention compared |
-    implTraitName(i) = "PartialEq" and
+    implTraitPath(i) = "core::cmp::PartialEq" and
     isWorkspaceFile(fileOf(i)) and
     compared = i.getTraitTy() and
     compared.getTypeAt(_).(T::DataType).getTypeItem() = t and
@@ -528,19 +528,19 @@ private predicate comparesFromOutside(TypeItem t) {
  * only when the last was equal.
  */
 predicate mayCompareInVariableTime(TypeItem t) {
-  not decidesByCtEq(methodOf(t, "PartialEq", "eq")) and
+  not decidesByCtEq(methodOf(t, "core::cmp::PartialEq", "eq")) and
   (
-    not implementsTrait(t, "PartialEq")
+    not implementsTrait(t, "core::cmp::PartialEq")
     or
-    count(methodOf(t, "PartialEq", "eq")) != 1
+    count(methodOf(t, "core::cmp::PartialEq", "eq")) != 1
     or
-    exists(methodOf(t, "PartialEq", "ne"))
+    exists(methodOf(t, "core::cmp::PartialEq", "ne"))
     or
     comparesFromOutside(t)
     or
     underCfg(t)
     or
-    exists(Function eq | eq = methodOf(t, "PartialEq", "eq") |
+    exists(Function eq | eq = methodOf(t, "core::cmp::PartialEq", "eq") |
       not standardDerive(t, eq) and
       (not looksAtAll(eq) or namesSlice(eq))
       or
@@ -568,7 +568,9 @@ predicate mayCompareInVariableTime(TypeItem t) {
  */
 predicate mayOrderInVariableTime(TypeItem t) {
   exists(Function f |
-    f = methodOf(t, ["PartialOrd", "Ord"], ["partial_cmp", "cmp", "lt", "le", "gt", "ge"])
+    f =
+      methodOf(t, ["core::cmp::PartialOrd", "core::cmp::Ord"],
+        ["partial_cmp", "cmp", "lt", "le", "gt", "ge"])
   |
     derivedIn(t, f) and
     (
@@ -587,7 +589,7 @@ predicate mayOrderInVariableTime(TypeItem t) {
     not handsToCmp(t, f)
   )
   or
-  underCfg(t) and implementsTrait(t, ["PartialOrd", "Ord"])
+  underCfg(t) and implementsTrait(t, ["core::cmp::PartialOrd", "core::cmp::Ord"])
 }
 
 /** Holds if `f` is of an impl that a derive of `t` writes. */
@@ -630,7 +632,7 @@ private predicate handsToCmp(TypeItem t, Function f) {
     cmp = plain(some.getArgList().getArg(0)) and
     cmp.getIdentifier().getText() = "cmp" and
     cmp.getReceiver().(VariableAccess).getVariable().getSelfParam() = f.getSelfParam() and
-    cmp.getStaticTarget() = methodOf(t, "Ord", "cmp") and
+    cmp.getStaticTarget() = methodOf(t, "core::cmp::Ord", "cmp") and
     not derivedIn(t, cmp.getStaticTarget()) and
     ordersByCtCompare(cmp.getStaticTarget())
   )

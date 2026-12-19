@@ -31,11 +31,13 @@ predicate hasDerive(TypeItem t, string name) {
 }
 
 /**
- * Holds if `t` implements `name`, through an impl the extractor saw or a
- * derive read from source.
+ * Holds if `t` implements the trait at the canonical path `trait`, through an
+ * impl the extractor saw or a derive read from source.
  */
-bindingset[name]
-predicate hasTrait(TypeItem t, string name) { implementsTrait(t, name) or hasDerive(t, name) }
+bindingset[trait]
+predicate hasTrait(TypeItem t, string trait) {
+  implementsTrait(t, trait) or hasDerive(t, trait.regexpCapture("(.*::)?(\\w+)", 2))
+}
 
 /**
  * Holds if the type at `path` holds secret material. CodeQL cannot tell which

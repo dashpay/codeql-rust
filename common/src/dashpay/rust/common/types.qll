@@ -230,7 +230,7 @@ private predicate neverCopies(AstNode n, TI::TypePath path) {
     or
     t instanceof ZeroizingStruct
     or
-    isWorkspaceFile(fileOf(t)) and not hasTrait(t, "Copy")
+    isWorkspaceFile(fileOf(t)) and not hasTrait(t, "core::marker::Copy")
     or
     (
       t instanceof Builtins::ArrayType or
@@ -251,7 +251,7 @@ private predicate copyTypedAt(AstNode n, TI::TypePath path) {
     t instanceof OptionEnum and copyTypedAt(n, path.append(argPath(t, 0)))
     or
     not (t instanceof OptionEnum or t instanceof Builtins::ArrayType) and
-    hasTrait(t, "Copy")
+    hasTrait(t, "core::marker::Copy")
   )
 }
 
