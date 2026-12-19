@@ -50,7 +50,7 @@ impl Scalar {
 
     // A debug assertion is compiled out of a release build.
     pub fn checks(&self) -> u64 {
-        debug_assert!(self.0[0] < 1 << 62); // $ SPURIOUS: Alert
+        debug_assert!(self.0[0] < 1 << 62);
         self.0[0]
     }
 
@@ -62,7 +62,7 @@ impl Scalar {
 
     // Reduces with `%`, which most CPUs run in variable time.
     pub fn reduces(&self) -> u64 {
-        self.0[0] % 3329 // $ MISSING: Alert
+        self.0[0] % 3329 // $ Alert
     }
 
     // Divides by a constant through a multiply and a shift.
@@ -72,7 +72,7 @@ impl Scalar {
 
     // Stops at the first limb that passes.
     pub fn any_large(&self) -> bool {
-        self.0.iter().any(|l| *l > 7) // $ MISSING: Alert
+        self.0.iter().any(|l| *l > 7) // $ Alert
     }
 
     // Checks limbs a helper wrote into a lent buffer, stopping early.
@@ -80,18 +80,18 @@ impl Scalar {
         let mut buf = [0u64; 4];
         let out = &mut buf[..];
         unpack(&self.0, out);
-        out.iter().any(|l| *l > 9) // $ MISSING: Alert
+        out.iter().any(|l| *l > 9) // $ Alert
     }
 
     // Skips its right side depending on the secret.
     pub fn both(&self) -> bool {
-        self.0[0] > 1 && self.0[1] > 1 // $ MISSING: Alert
+        self.0[0] > 1 && self.0[1] > 1 // $ Alert
     }
 
     // Indexes by the counter `enumerate` pairs with each limb.
     pub fn counts(&self, out: &mut [u64; 4]) {
         for (i, limb) in self.0.iter().enumerate() {
-            out[i] = *limb; // $ SPURIOUS: Alert
+            out[i] = *limb;
         }
     }
 

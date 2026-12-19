@@ -20,6 +20,8 @@ import dashpay.rust.common.types
 import rust
 import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
+private import codeql.rust.frameworks.stdlib.Stdlib
 
 /**
  * Holds if the local `local` of the function at `path` is ignored as a sink.
@@ -70,8 +72,8 @@ private class SecretParameterPath extends ModelPath {
 
 /**
  * Holds if the function at `path`, or every method of the type at `path`,
- * must decide no branch, loop bound or index on a secret, as must the
- * workspace functions it calls. Rows live in `defaults.model.yml`.
+ * must decide no branch, loop bound, index or division on a secret, as must
+ * the workspace functions it calls. Rows live in `defaults.model.yml`.
  */
 extensible private predicate constantTimeTargets(string path);
 
@@ -444,7 +446,8 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /**
-   * Holds if `f` must decide no branch, loop bound or index on a secret.
+   * Holds if `f` must decide no branch, loop bound, index or division on a
+   * secret.
    *
    * That is a function of a constant-time crate, or one a
    * `constantTimeTargets` row reaches.
@@ -459,10 +462,20 @@ module SecretFlow<SecretPolicySig P> {
    * That is the condition of an `if` or a `while`, the scrutinee or a guard
    * of a `match`, an index, or the bound of a `for` over a range. A secret
    * there shows in the time or the cache lines an operation takes.
+   *
+   * So do the receiver of a short-circuiting adapter such as `any`, and the
+   * left side of `&&` or `||`.
+   *
+   * Most CPUs divide in variable time, so an operand of an integer division
+   * or remainder counts too.
+   *
+   * A debug assertion is compiled out of a release build, so it decides
+   * nothing there.
    */
   predicate decidesControl(Expr e) {
     controlScope(enclosingFunction(e)) and
     constantTimeScope(enclosingFunction(e)) and
+    not inDebugAssertion(e) and
     not comparesSecretType(enclosingFunction(e)) and
     (
       e = any(IfExpr ie).getCondition()
@@ -476,6 +489,27 @@ module SecretFlow<SecretPolicySig P> {
       e = any(IndexExpr ie).getIndex()
       or
       e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
+      or
+      // A short-circuiting adapter stops at the first item that settles it.
+      exists(MethodCallExpr mc |
+        mc.getIdentifier().getText() =
+          [
+            "any", "all", "position", "rposition", "find", "find_map", "contains", "starts_with",
+            "ends_with", "take_while", "skip_while"
+          ] and
+        e = mc.getReceiver()
+      )
+      or
+      // `&&` and `||` decide whether their right side runs at all.
+      e = any(BinaryExpr be | be.getOperatorName() = ["&&", "||"]).getLhs()
+      or
+      exists(BinaryExpr be |
+        be.getOperatorName() = ["/", "%", "/=", "%="] and
+        e = [be.getLhs(), be.getRhs()] and
+        not isFloat(e) and
+        // An overload of the workspace runs under the rule itself.
+        not isWorkspaceFile(fileOf(be.(Call).getStaticTarget()))
+      )
     )
   }
 
@@ -488,6 +522,9 @@ module SecretFlow<SecretPolicySig P> {
       f = methodOf(t, ["PartialEq", "PartialOrd", "Ord"], ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
+
+  /** Holds if `e` is a float, which divides in constant time. */
+  private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }
 
   /** Holds if `va` reads a variable that a `secretVariables` row names. */
   private predicate controlVariable(VariableAccess va) {
@@ -523,6 +560,8 @@ module SecretFlow<SecretPolicySig P> {
       or
       n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
       or
+      enumerateIndex(n.asExpr())
+      or
       exists(TypeItem t | t = inferredItem(n.asExpr()) |
         isWorkspaceFile(fileOf(t)) and
         not S::secretType(t) and
@@ -538,7 +577,11 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b)
+      SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      // A buffer an opaque call writes holds the secret only after the call.
+      not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
+        not afterLending(call, b.asExpr().(VariableAccess).getVariable(), cfgNode(b.asExpr()))
+      )
       or
       // A method result depends on a secret receiver or argument, comparisons
       // and bit tests included. `publicOutcome` names the methods whose result
@@ -550,6 +593,16 @@ module SecretFlow<SecretPolicySig P> {
       or
       exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
       or
+      // A call, the workspace's own included, may write what it computes from
+      // one argument into a buffer lent beside it, as a decoder fills `out`.
+      exists(Call call, Expr lent, Variable v |
+        lends(call, lent, v) and
+        a.asExpr() = call.getAnArgument() and
+        lent != a.asExpr() and
+        b.asExpr() = v.getAnAccess() and
+        afterLending(call, v, cfgNode(b.asExpr()))
+      )
+      or
       exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
       or
       b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
@@ -559,6 +612,92 @@ module SecretFlow<SecretPolicySig P> {
       // A range is as secret as where it starts or ends.
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
+  }
+
+  /**
+   * Holds if `e` reads the counter of a loop such as
+   * `for (i, x) in xs.iter().enumerate()`. It counts iterations, which are as
+   * public as the length.
+   */
+  predicate enumerateIndex(Expr e) {
+    exists(ForExpr fe, TuplePat tp, Variable v |
+      standardEnumerate(fe.getIterable()) and
+      tp = fe.getPat() and
+      v.getPat() = tp.getField(0) and
+      // A counter that can be set again may hold anything.
+      not v.getPat().(IdentPat).isMut() and
+      e = v.getAnAccess()
+    )
+  }
+
+  /**
+   * Holds if `e` calls `Iterator::enumerate`, or, left unresolved, is so named
+   * and is called on `iter`, `iter_mut` or `into_iter`, or shares its name
+   * with nothing in the workspace.
+   */
+  private predicate standardEnumerate(MethodCallExpr e) {
+    e.getIdentifier().getText() = "enumerate" and
+    if exists(e.getStaticTarget())
+    then standardOrUnique(e, "enumerate")
+    else (
+      standardOrUnique(e.getReceiver(), ["iter", "iter_mut", "into_iter"])
+      or
+      standardOrUnique(e, "enumerate")
+    )
+  }
+
+  /**
+   * Holds if `e` calls the method `name` of the standard library, or, left
+   * unresolved, nothing in the workspace shares the name.
+   */
+  bindingset[name]
+  private predicate standardOrUnique(MethodCallExpr e, string name) {
+    e.getIdentifier().getText() = name and
+    if exists(e.getStaticTarget())
+    then
+      e.getStaticTarget()
+          .getCanonicalPath()
+          .regexpMatch("(<?(core|alloc|std)::|<\\[\\]>::|.*\\b(core|alloc|std)::iter::).*")
+    else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
+  }
+
+  /** Gets the control flow node of `n`. */
+  private CfgNode cfgNode(AstNode n) { result.getAstNode() = n }
+
+  /** Holds if `call` lends `v` as `lent`, a buffer it may write into. */
+  private predicate lends(Call call, Expr lent, Variable v) {
+    lent = call.getAnArgument() and
+    (
+      lent.(RefExpr).isMut() and placeRoot(lent.(RefExpr).getExpr()) = v.getAnAccess()
+      or
+      lent = v.getAnAccess() and
+      (
+        any(LetStmt s | s.getPat() = v.getPat()).getInitializer().(RefExpr).isMut() or
+        any(Param p | p.getPat() = v.getPat()).getTypeRepr().(RefTypeRepr).isMut()
+      )
+    )
+  }
+
+  /** Holds if `call` may write into `v`, lent to it or to an opaque call. */
+  private predicate lentTo(Call call, Variable v) {
+    lends(call, _, v)
+    or
+    exists(Expr to | opaqueStepVia(call, _, to) |
+      to != call and v = to.(VariableAccess).getVariable()
+    )
+  }
+
+  /**
+   * Holds if `n` runs after `call` lends `v`, before `v` is bound again, so a
+   * read at `n` may see what the call wrote.
+   */
+  private predicate afterLending(Call call, Variable v, CfgNode n) {
+    (
+      lentTo(call, v) and n = cfgNode(call).getASuccessor()
+      or
+      exists(CfgNode m | afterLending(call, v, m) and n = m.getASuccessor())
+    ) and
+    not n = cfgNode(v.getPat())
   }
 
   /** Gets the name of a method whose result is public whatever its input. */
