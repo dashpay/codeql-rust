@@ -150,8 +150,21 @@ private predicate holdsScalarAt(Pat p, int i) {
   )
 }
 
+/** Gets the binding that `wipe` erases whole, through borrows and derefs. */
+private Expr erasedWhole(Call wipe) { result = wholeOf(erasedBy(wipe)) }
+
+/** Gets `e` without the borrows, derefs and parentheses around it. */
+private Expr wholeOf(Expr e) {
+  result = e and
+  not e instanceof RefExpr and
+  not e instanceof DerefExpr and
+  not e instanceof ParenExpr
+  or
+  result = wholeOf([e.(RefExpr).getExpr(), e.(DerefExpr).getExpr(), e.(ParenExpr).getExpr()])
+}
+
 /** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
-private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
+private predicate payloadWipe(Pat p, Call wipe) {
   inferredItem(p) instanceof OptionEnum and
   exists(TupleStructPat whole, IdentPat part, Expr source |
     takesApart(whole, source) and
@@ -163,12 +176,11 @@ private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
       exists(TuplePat parts, int i | parts = whole.getField(0) and part = parts.getField(i) |
         not parts.getAField() instanceof RestPat and
         forall(int other | exists(parts.getField(other)) and other != i |
-          holdsScalarAt(p, other) or callsOn(parts.getField(other), "zeroize")
+          holdsScalarAt(p, other) or erasedWhole(_) = accessOf(parts.getField(other))
         )
       )
     ) and
-    wipe = callOn(part) and
-    wipe.getIdentifier().getText() = "zeroize"
+    erasedWhole(wipe) = accessOf(part)
   |
     source.(RefExpr).isMut() and source.(RefExpr).getExpr() = accessOf(p)
     or
@@ -181,8 +193,7 @@ private predicate payloadWipe(Pat p, MethodCallExpr wipe) {
 
 /** Holds if `wipe` erases the local `p` binds by hand. */
 private predicate wipeOf(IdentPat p, Expr wipe) {
-  wipe.(MethodCallExpr).getIdentifier().getText() = "zeroize" and
-  placeRoot(wipe.(MethodCallExpr).getReceiver()) = accessOf(p)
+  placeRoot(erasedBy(wipe)) = accessOf(p)
   or
   erasedByStep(p, wipe)
   or

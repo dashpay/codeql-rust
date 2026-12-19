@@ -60,7 +60,7 @@ fn erase_trailing_newline(_buf: &mut [u8; 32]) {}
 
 // Lent to a helper named for erasing, which erases nothing.
 pub fn trimmed(key: &Key) -> u8 {
-    let mut copy = key.0; // $ MISSING: Alert
+    let mut copy = key.0; // $ Alert
     erase_trailing_newline(&mut copy);
     copy[0]
 }
@@ -105,4 +105,22 @@ pub fn nicked(key: &Key) -> u8 {
     let mut copy = key.0; // $ Alert
     unsafe { core::ptr::write_volatile(copy.as_mut_ptr(), 0) };
     copy[1]
+}
+
+// Erased through the trait, called by its path.
+pub fn by_trait(key: &Key) -> u8 {
+    let mut copy = key.0;
+    let first = copy[0];
+    Zeroize::zeroize(&mut copy);
+    first
+}
+
+fn zeroize_soon(_buf: &mut [u8; 32]) {}
+
+// Lent to a helper named like an erase of `zeroize`, which erases nothing.
+pub fn named_only(key: &Key) -> u8 {
+    let mut copy = key.0; // $ Alert
+    let first = copy[0];
+    zeroize_soon(&mut copy);
+    first
 }
