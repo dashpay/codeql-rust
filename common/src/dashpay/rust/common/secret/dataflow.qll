@@ -416,11 +416,90 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Tracks secret storage into places that do not erase it. */
-  module SecretFlowConfig implements DataFlow::ConfigSig {
-    predicate isSource(DataFlow::Node n) {
-      secretRead(n.asExpr()) or secretBinding(n.asPat()) or secretVariable(n.asExpr())
+  /**
+   * Holds if a secret in `a` is in `b` too: through a borrow, a `?`, a
+   * dereference, a view, a field, an element or an opaque call.
+   */
+  predicate secretStep(DataFlow::Node a, DataFlow::Node b) {
+    b.asExpr().(RefExpr).getExpr() = a.asExpr()
+    or
+    // `?` hands on the value it unwraps, however the carrier was tainted.
+    b.asExpr().(TryExpr).getExpr() = a.asExpr()
+    or
+    // A dereference copies what the borrow points at, `*tweak`.
+    b.asExpr().(DerefExpr).getExpr() = a.asExpr()
+    or
+    // A view of or copy taken from a secret value is the value.
+    exists(MethodCallExpr mc |
+      mc.getReceiver() = a.asExpr() and
+      b.asExpr() = mc and
+      mc.getIdentifier().getText() =
+        [
+          "as_bytes", "as_ref", "as_mut", "as_slice", "as_array", "to_bytes", "into_bytes",
+          "to_vec", "clone", "expose_secret"
+        ]
+    )
+    or
+    // A field or an element of a secret value is secret.
+    b.asExpr().(FieldExpr).getContainer() = a.asExpr()
+    or
+    b.asExpr().(IndexExpr).getBase() = a.asExpr()
+    or
+    // A dependency may write what it computes into a place it was lent,
+    // which holds it from the call on.
+    exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) |
+      b.asExpr() = call or
+      b.asExpr().getParentNode+() = call or
+      readAfterLending(call, b.asExpr())
+    )
+  }
+
+  /**
+   * Holds if `c` is a qualified call that inference cannot resolve.
+   *
+   * From a value as common as one in `Zeroizing`, it fans out through every
+   * impl of a trait, into code that never touches it.
+   */
+  private predicate unresolvedQualifiedCall(CallExpr c) {
+    not exists(c.(Call).getStaticTarget()) and
+    exists(pathQualifierName(calledPath(c)))
+  }
+
+  private newtype TSourceKind =
+    TStored() or
+    TDeclared()
+
+  /**
+   * The kind of a flow source: storage that a type or a row says is secret,
+   * or a value the code wraps in `Zeroizing`.
+   */
+  class SourceKind extends TSourceKind {
+    /** Gets a textual representation of this kind. */
+    string toString() {
+      this = TStored() and result = "stored"
+      or
+      this = TDeclared() and result = "declared"
     }
+  }
+
+  /**
+   * Tracks secret storage, and what the code declares secret by wrapping it
+   * in `Zeroizing`, into places that do not erase it.
+   *
+   * A declared secret is not followed to the result of a qualified call that
+   * inference cannot resolve.
+   */
+  module SecretFlowConfig implements DataFlow::StateConfigSig {
+    class FlowState = SourceKind;
+
+    predicate isSource(DataFlow::Node n, FlowState kind) {
+      kind = TStored() and
+      (secretRead(n.asExpr()) or secretBinding(n.asPat()) or secretVariable(n.asExpr()))
+      or
+      kind = TDeclared() and zeroizingTyped(n.asExpr())
+    }
+
+    predicate isSink(DataFlow::Node n, FlowState kind) { none() }
 
     predicate isSink(DataFlow::Node n) {
       (
@@ -440,36 +519,21 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      b.asExpr().(RefExpr).getExpr() = a.asExpr()
+      secretStep(a, b) and not unresolvedQualifiedCall(b.asExpr())
+    }
+
+    predicate isAdditionalFlowStep(DataFlow::Node a, FlowState ka, DataFlow::Node b, FlowState kb) {
+      ka = TStored() and
+      kb = TStored() and
+      secretStep(a, b) and
+      unresolvedQualifiedCall(b.asExpr())
       or
-      // `?` hands on the value it unwraps, however the carrier was tainted.
-      b.asExpr().(TryExpr).getExpr() = a.asExpr()
-      or
-      // A dereference copies what the borrow points at, `*tweak`.
-      b.asExpr().(DerefExpr).getExpr() = a.asExpr()
-      or
-      // A view of or copy taken from a secret value is the value.
-      exists(MethodCallExpr mc |
-        mc.getReceiver() = a.asExpr() and
-        b.asExpr() = mc and
-        mc.getIdentifier().getText() =
-          [
-            "as_bytes", "as_ref", "as_mut", "as_slice", "as_array", "to_bytes", "into_bytes",
-            "to_vec", "clone", "expose_secret"
-          ]
-      )
-      or
-      // A field or an element of a secret value is secret.
-      b.asExpr().(FieldExpr).getContainer() = a.asExpr()
-      or
-      b.asExpr().(IndexExpr).getBase() = a.asExpr()
-      or
-      // A dependency may write what it computes into a place it was lent,
-      // which holds it from the call on.
-      exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) |
-        b.asExpr() = call or
-        b.asExpr().getParentNode+() = call or
-        readAfterLending(call, b.asExpr())
+      ka = TDeclared() and
+      kb = TDeclared() and
+      exists(CallExpr c, Function f, int i |
+        pathCallTarget(c, f) and
+        a.asExpr() = c.getArgList().getArg(i) and
+        b.asParameter() = f.getParamList().getParam(i)
       )
     }
 
@@ -479,47 +543,8 @@ module SecretFlow<SecretPolicySig P> {
     }
   }
 
-  /** Flow from secret storage to places that do not erase it. */
-  module Storage = TaintTracking::Global<SecretFlowConfig>;
-
-  /**
-   * Tracks what the code declares secret, by wrapping it in `Zeroizing`, into
-   * places that do not erase it.
-   *
-   * A qualified call that inference cannot resolve is not followed to its
-   * result. From a value this common it fans out through every impl of a trait,
-   * into code that never touches it.
-   */
-  module DeclaredSecretFlowConfig implements DataFlow::ConfigSig {
-    predicate isSource(DataFlow::Node n) { zeroizingTyped(n.asExpr()) }
-
-    predicate isSink(DataFlow::Node n) { SecretFlowConfig::isSink(n) }
-
-    predicate isBarrier(DataFlow::Node n) { SecretFlowConfig::isBarrier(n) }
-
-    predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b) and
-      not exists(CallExpr c |
-        c.(Call).getAnArgument() = a.asExpr() and
-        b.asExpr() = c and
-        not exists(c.(Call).getStaticTarget()) and
-        exists(pathQualifierName(calledPath(c)))
-      )
-      or
-      exists(CallExpr c, Function f, int i |
-        pathCallTarget(c, f) and
-        a.asExpr() = c.getArgList().getArg(i) and
-        b.asParameter() = f.getParamList().getParam(i)
-      )
-    }
-
-    predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and builtContent(c)
-    }
-  }
-
-  /** Flow from values declared secret to places that do not erase them. */
-  module Declared = DataFlow::Global<DeclaredSecretFlowConfig>;
+  /** Flow from secrets to places that do not erase them. */
+  module Storage = TaintTracking::GlobalWithState<SecretFlowConfig>;
 
   /**
    * Holds if `f` is a function a `constantTimeTargets` row names, a method of
@@ -673,7 +698,7 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      secretStep(a, b) and
       // The flow follows a workspace method that a view is named after.
       not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc))
       or
@@ -902,7 +927,8 @@ module SecretFlow<SecretPolicySig P> {
    */
   predicate declaredSecretReaches(DataFlow::Node sink) {
     exists(DataFlow::Node src |
-      Declared::flow(src, sink) and
+      Storage::flow(src, sink) and
+      SecretFlowConfig::isSource(src, TDeclared()) and
       fileOf(src.asExpr()).getParentContainer() = fileOf(sink.asExpr()).getParentContainer()
     )
   }
@@ -910,7 +936,11 @@ module SecretFlow<SecretPolicySig P> {
   /** Holds if secret material reaches the sink `e` by either flow. */
   predicate secretReaches(Expr e) {
     exists(DataFlow::Node sink | e = sink.asExpr() |
-      Storage::flowTo(sink) or declaredSecretReaches(sink)
+      exists(DataFlow::Node src | Storage::flow(src, sink) |
+        SecretFlowConfig::isSource(src, TStored())
+      )
+      or
+      declaredSecretReaches(sink)
     )
   }
 
