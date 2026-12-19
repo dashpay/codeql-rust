@@ -1,3 +1,4 @@
 | rows.rs:1:1:5:1 | mod nested | model row `test::rows::nested::Absent` names no item |
 | rows.rs:1:1:10:31 | SourceFile | model row `test::rows::Absent` names no item |
+| rows.rs:1:1:10:31 | SourceFile | model row `test::rows::nestde` names no item |
 | rows.rs:7:1:8:22 | struct Suppressed | model row `test::rows::Suppressed::gone` names no item |

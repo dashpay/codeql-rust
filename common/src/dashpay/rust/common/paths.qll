@@ -58,6 +58,43 @@ Item itemOf(ModelPath p) {
   result = aliased(prefixItem(p, segments(p) - 1)) and not result instanceof Module
 }
 
+/**
+ * A model path that must name an item. Rows join by extending this class, so
+ * that a scope row for the same path does not hide a module named here.
+ */
+abstract class ItemPath extends ModelPath {
+  bindingset[this]
+  ItemPath() { any() }
+}
+
+/**
+ * A model path that may also name a module or a crate, which stands for every
+ * item in it. Rows join by extending this class.
+ */
+abstract class ScopePath extends ModelPath {
+  bindingset[this]
+  ScopePath() { any() }
+}
+
+/** Gets the item, module or crate `p` names. */
+private ItemNode scopeOf(ScopePath p) { result = aliased(prefixItem(p, segments(p) - 1)) }
+
+/** Gets what holds `i`: its parent, the `mod` that loads it or its crate. */
+private ItemNode holderOf(ItemNode i) {
+  result = i.getImmediateParent()
+  or
+  fileImport(result, i)
+  or
+  i = result.(CrateItemNode).getSourceFile()
+}
+
+/** Gets what `p` names, or an item anywhere within it. */
+ItemNode itemWithin(ScopePath p) {
+  result = scopeOf(p)
+  or
+  holderOf(result) = itemWithin(p)
+}
+
 /** Holds if the first segment of `p` names a crate of the workspace. */
 predicate workspaceRow(ModelPath p) {
   exists(prefixItem(p, 0).(CrateItemNode).getASourceFile().getFile().getRelativePath())
@@ -78,5 +115,8 @@ ItemNode parentOfPath(ModelPath p) { result = prefixItem(p, segments(p) - 2) }
  * does not hold, or holds only as a dependency, names nothing here.
  */
 predicate danglingRow(ModelPath p) {
-  not exists(itemOf(p)) and exists(parentOfPath(p)) and workspaceRow(p)
+  not exists(itemOf(p)) and
+  (not exists(scopeOf(p)) or p instanceof ItemPath) and
+  exists(parentOfPath(p)) and
+  workspaceRow(p)
 }

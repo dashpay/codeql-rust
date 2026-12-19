@@ -205,7 +205,7 @@ predicate wipesSelf(TypeItem t) {
 extensible predicate erasingTypes(string path);
 
 /** A path an `erasingTypes` row names. */
-private class ErasingType extends ModelPath {
+private class ErasingType extends ItemPath {
   ErasingType() { erasingTypes(this) }
 }
 
@@ -255,7 +255,7 @@ private Trait boundTrait(TypeBound b) {
 extensible predicate storageTypes(string path);
 
 /** A path a `storageTypes` row names. */
-private class StorageType extends ModelPath {
+private class StorageType extends ItemPath {
   StorageType() { storageTypes(this) }
 }
 
@@ -313,7 +313,7 @@ predicate wipesInBody(Function f) {
 extensible predicate allowEraseMethods(string path);
 
 /** A path an `allowEraseMethods` row names. */
-private class EraseMethod extends ModelPath {
+private class EraseMethod extends ItemPath {
   EraseMethod() { allowEraseMethods(this) }
 }
 
