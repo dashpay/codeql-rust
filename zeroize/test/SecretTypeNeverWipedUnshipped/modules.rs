@@ -51,7 +51,7 @@ pub mod unlisted_any {
     }
 }
 
-// A row holds one line of a gate that spans more.
+// Asks for `test` as one of two choices, written over several lines.
 pub mod multiline {
     #[cfg(any(
         test,
