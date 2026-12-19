@@ -22,6 +22,7 @@ import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
 private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
+private import codeql.rust.internal.PathResolution
 
 /**
  * Holds if the local `local` of the function at `path` is ignored as a sink.
@@ -604,7 +605,7 @@ module SecretFlow<SecretPolicySig P> {
     predicate isBarrier(DataFlow::Node n) {
       isTestCode(n.asExpr())
       or
-      n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
+      publicOutcome(n.asExpr())
       or
       enumerateIndex(n.asExpr())
       or
@@ -629,12 +630,10 @@ module SecretFlow<SecretPolicySig P> {
       )
       or
       // A method out of sight may compute its result from a secret receiver or
-      // argument. `publicOutcome` names the methods whose result is public,
-      // such as a length.
+      // argument.
       exists(MethodCallExpr mc | b.asExpr() = mc |
         a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
-        opaqueCall(mc) and
-        not mc.getIdentifier().getText() = publicOutcome()
+        opaqueCall(mc)
       )
       or
       // The flow follows a workspace body, and a constructor keeps each
@@ -780,8 +779,36 @@ module SecretFlow<SecretPolicySig P> {
     not n = cfgNode(v.getPat())
   }
 
-  /** Gets the name of a method whose result is public whatever its input. */
-  string publicOutcome() { result = ["len", "is_empty", "capacity"] }
+  /**
+   * Holds if `mc` calls a length or capacity of the standard library, or of a
+   * dependency's container that derefs to a slice or a `str`, public whatever
+   * the items are.
+   */
+  predicate publicOutcome(MethodCallExpr mc) {
+    exists(string name | name = ["len", "is_empty", "capacity"] |
+      standardOrUnique(mc, name)
+      or
+      exists(Impl i | mc.getStaticTarget() = implItem(i) |
+        nameOf(mc.getStaticTarget()) = name and
+        not exists(i.getTrait()) and
+        not isWorkspaceFile(fileOf(i)) and
+        derefsToView(i.getSelf())
+      )
+    )
+  }
+
+  /** Holds if `t` derefs to a slice or a `str`. */
+  private predicate derefsToView(TypeItem t) {
+    exists(Impl i, TypeAlias target |
+      i.getSelf() = t and
+      i.getTrait().getCanonicalPath() = "core::ops::deref::Deref" and
+      target = implItem(i) and
+      target.getName().getText() = "Target"
+    |
+      target.getTypeRepr() instanceof SliceTypeRepr or
+      resolvePath(target.getTypeRepr().(PathTypeRepr).getPath()) instanceof Builtins::Str
+    )
+  }
 
   /** Flow from secret material to what decides control flow or an address. */
   module Control = TaintTracking::Global<SecretControlConfig>;
