@@ -162,6 +162,20 @@ MethodCallExpr callOn(Pat p) { placeRoot(result.getReceiver()) = accessOf(p) }
 predicate callsOn(Pat p, string method) { callOn(p).getIdentifier().getText() = method }
 
 /**
+ * Gets a part that the constructor `e` takes: a tuple, an array, a struct or
+ * a variant.
+ */
+Expr builtPart(Expr e) {
+  result = e.(TupleExpr).getAField()
+  or
+  result = e.(ArrayListExpr).getAnExpr()
+  or
+  result = e.(StructExpr).getStructExprFieldList().getAField().getExpr()
+  or
+  result = [e.(TupleStructExpr), e.(TupleVariantExpr).(CallExpr)].getArgList().getAnArg()
+}
+
+/**
  * Gets a type built with `va` as a field, as in `Self(va)`, `Name(va)` or
  * `Name { field: va }`.
  *

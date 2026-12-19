@@ -115,35 +115,40 @@ predicate derivedFunction(Function f) {
   f = implItem(any(TypeItem t).getADeriveMacroExpansion().getItem(_).(Impl))
 }
 
-/** Holds if `f` returns `e`, in any nesting of tuples, `Some` and `Ok`. */
+/**
+ * Gets a part that `e` hands on as it is, where the bare bytes rule still
+ * finds it: in a tuple, an array, `Some`, `Ok` or `CtOption::new`.
+ */
+private Expr carriedPart(Expr e) {
+  result = e.(TupleExpr).getAField()
+  or
+  result = e.(ArrayListExpr).getAnExpr()
+  or
+  result = e.(ArrayRepeatExpr).getRepeatOperand()
+  or
+  e.(TupleVariantExpr).getVariant() = [any(OptionEnum o).getSome(), any(ResultEnum r).getOk()] and
+  result = e.(CallExpr).getArgList().getAnArg()
+  or
+  ctOptionNew(calledPath(e)) and result = e.(CallExpr).getArgList().getAnArg()
+}
+
+/**
+ * Holds if `f` returns `e`, at any depth of tuples, arrays, `Some`, `Ok` and
+ * `CtOption::new`.
+ */
 private predicate handedBack(Callable f, Expr e) {
   returnedValue(f, e)
   or
-  exists(TupleExpr te | handedBack(f, te) and e = te.getAField())
-  or
-  exists(CallExpr c |
-    handedBack(f, c) and calledName(c) = ["Some", "Ok"] and e = c.getArgList().getAnArg()
-  )
+  exists(Expr built | handedBack(f, built) and e = carriedPart(built))
 }
 
 /**
  * Holds if the callable binding the local `p` binds returns it bare.
  *
- * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or a value built to return
- * hands the caller the same storage, so the local is not left behind.
+ * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or an array hands the
+ * caller the same storage, so the local is not left behind.
  */
-predicate returnedLocal(Pat p) {
-  exists(Callable f, VariableAccess va | f = p.getEnclosingCallable() and va = accessOf(p) |
-    handedBack(f, va)
-    or
-    returnedValue(f, any(CallExpr c | ctOptionNew(calledPath(c)) and va = c.getArgList().getAnArg()))
-    or
-    returnedValue(f,
-      any(CallExpr c | va = c.getArgList().getAnArg() and exists(constructedWith(va))))
-    or
-    returnedValue(f, any(StructExpr se | va = se.getStructExprFieldList().getAField().getExpr()))
-  )
-}
+predicate returnedLocal(Pat p) { handedBack(p.getEnclosingCallable(), accessOf(p)) }
 
 /** Gets the control flow node of `n`. */
 private CfgNode cfgOf(AstNode n) { result.getAstNode() = n }
@@ -810,6 +815,7 @@ module Secret<SecretPolicySig P> {
     not wipedLocal(p) and
     not payloadWipe(p, _) and
     not returnedLocal(p) and
+    not returnedToWiper(p) and
     not (handedToWiper(accessOf(p)) and not copyTyped(p))
   }
 
@@ -832,6 +838,17 @@ module Secret<SecretPolicySig P> {
         // A part that is `Copy` leaves the rest where it was.
         not part.isRef() and not copyTyped(part) and not scalarTyped(part)
       )
+    )
+  }
+
+  /**
+   * Holds if the callable binding the local `p` binds returns it in a type
+   * that erases it, bare or in a wrapper, as in `Some(Sealed(copy))`.
+   */
+  private predicate returnedToWiper(Pat p) {
+    exists(VariableAccess va, Expr built | va = accessOf(p) and va = builtPart(built) |
+      handedBack(p.getEnclosingCallable(), built) and
+      zeroizeSatisfied(constructedWith(va))
     )
   }
 
