@@ -4,7 +4,8 @@
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
  * @description Resolves the item paths that model rows name. A path is
- *              absolute, from the crate down, so one spelling names one item.
+ *              absolute, from the crate down. One item may have several, as a
+ *              `pub use` spells it again.
  */
 
 import rust
