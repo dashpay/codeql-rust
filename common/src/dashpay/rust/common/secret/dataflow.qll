@@ -524,15 +524,7 @@ module SecretFlow<SecretPolicySig P> {
       or
       e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
       or
-      // A short-circuiting adapter stops at the first item that settles it.
-      exists(MethodCallExpr mc |
-        mc.getIdentifier().getText() =
-          [
-            "any", "all", "position", "rposition", "find", "find_map", "contains", "starts_with",
-            "ends_with", "take_while", "skip_while"
-          ] and
-        e = mc.getReceiver()
-      )
+      e = any(MethodCallExpr mc | shortCircuits(mc)).getReceiver()
       or
       // `&&` and `||` decide whether their right side runs at all.
       e = any(BinaryLogicalOperation be).getLhs()
@@ -558,6 +550,31 @@ module SecretFlow<SecretPolicySig P> {
           ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
+
+  /**
+   * Holds if `mc` calls an adapter or a search that may stop at the first item
+   * that settles it. A workspace body of that name, which the flow reads, is
+   * none, unless it implements `Iterator`.
+   */
+  private predicate shortCircuits(MethodCallExpr mc) {
+    exists(string name | name = mc.getIdentifier().getText() |
+      name = [iteratorAdapter(), search()] and
+      opaqueCall(mc)
+      or
+      name = iteratorAdapter() and
+      exists(Function g | g = any(IteratorTrait t).getAssocItemList().getAnAssocItem() |
+        mc.getStaticTarget().implements(g)
+      )
+    )
+  }
+
+  /** Gets the name of an `Iterator` adapter that may stop early. */
+  private string iteratorAdapter() {
+    result = ["any", "all", "position", "rposition", "find", "find_map", "take_while", "skip_while"]
+  }
+
+  /** Gets the name of a search that may stop early. */
+  private string search() { result = ["contains", "starts_with", "ends_with"] }
 
   /** Holds if `e` is a float, which divides in constant time. */
   private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }

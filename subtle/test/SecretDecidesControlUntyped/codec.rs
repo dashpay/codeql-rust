@@ -83,3 +83,8 @@ pub mod inner {
 pub fn mix(nonce: u8) -> u8 {
     if nonce & 1 == 1 { 1 } else { 0 }
 }
+
+// Searches a password, stopping at the first match.
+pub fn has_digit(pw: &str) -> bool {
+    pw.contains('7') // $ Alert
+}
