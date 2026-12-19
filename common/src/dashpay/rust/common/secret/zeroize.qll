@@ -346,6 +346,12 @@ predicate wipedLocal(Pat p) {
 }
 
 /**
+ * Holds if `p` binds a local, more than a scalar, that the code erases by
+ * hand, which declares it secret.
+ */
+predicate erasedByHand(Pat p) { wipedLocal(p) and not scalarTyped(p) }
+
+/**
  * Holds if `e` reads a local wrapped in `Zeroizing`, which declares it secret.
  */
 predicate zeroizingTyped(Expr e) {

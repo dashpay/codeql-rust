@@ -5,7 +5,7 @@
  *
  * @description Follows secret material into storage that nothing erases. It
  *              starts from what is secret by type and from what the code wraps
- *              in `Zeroizing`.
+ *              in `Zeroizing` or erases by hand.
  */
 
 import dashpay.rust.common.ast
@@ -180,8 +180,8 @@ module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
 
   /**
-   * Holds if the unit holding `f` defines a secret type, or holds a variable,
-   * a call or a value that a row says is secret.
+   * Holds if the unit holding `f` defines a secret type, holds a variable, a
+   * call or a value that a row says is secret, or erases a local by hand.
    *
    * A crate that keeps its secrets in plain arrays declares no secret type.
    */
@@ -192,6 +192,8 @@ module SecretFlow<SecretPolicySig P> {
       exists(Variable v | namedSecret(v) and not isTestCode(v.getPat()) and g = fileOf(v.getPat()))
       or
       exists(Expr e | modeledSecret(e) and g = fileOf(e))
+      or
+      exists(Pat p | erasedByHand(p) and g = fileOf(p))
     )
   }
 
@@ -494,7 +496,7 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * The kind of a flow source: storage that a type or a row says is secret,
-   * or a value the code wraps in `Zeroizing`.
+   * or a value the code wraps in `Zeroizing` or erases by hand.
    */
   class SourceKind extends TSourceKind {
     /** Gets a textual representation of this kind. */
@@ -507,7 +509,7 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * Tracks secret storage, and what the code declares secret by wrapping it
-   * in `Zeroizing`, into places that do not erase it.
+   * in `Zeroizing` or erasing it by hand, into places that do not erase it.
    *
    * A declared secret is not followed to the result of a qualified call that
    * inference cannot resolve.
@@ -527,7 +529,8 @@ module SecretFlow<SecretPolicySig P> {
         modeledSecret(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
       )
       or
-      kind = TDeclared() and zeroizingTyped(n.asExpr())
+      kind = TDeclared() and
+      (zeroizingTyped(n.asExpr()) or erasedByHand(n.asPat()))
     }
 
     predicate isSink(DataFlow::Node n, FlowState kind) { none() }
@@ -707,6 +710,8 @@ module SecretFlow<SecretPolicySig P> {
       secretParameter(n.asExpr())
       or
       zeroizingTyped(n.asExpr())
+      or
+      erasedByHand(n.asPat())
       or
       modeledSecret(n.asExpr()) and controlScope(enclosingFunction(n.asExpr()))
     }

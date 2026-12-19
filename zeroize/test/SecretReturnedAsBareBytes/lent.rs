@@ -1,13 +1,23 @@
 use super::escape::Key;
 use zeroize::Zeroize;
 
-// Copies the buffer out before the key is lent into it.
+// Copies the buffer out before the key is lent into it. The erase marks the
+// buffer secret from where it is declared.
 pub fn before_lending(key: &Key, public: &[u8; 32]) -> [u8; 32] {
     let mut buf = [0u8; 32];
     buf.copy_from_slice(public);
     let out = buf;
     buf.copy_from_slice(&key.0);
     buf.zeroize();
+    out // $ SPURIOUS: Alert
+}
+
+// Copies the buffer out before the key is lent into it, and erases nothing.
+pub fn before_lending_kept(key: &Key, public: &[u8; 32]) -> [u8; 32] {
+    let mut buf = [0u8; 32];
+    buf.copy_from_slice(public);
+    let out = buf;
+    buf.copy_from_slice(&key.0);
     out
 }
 

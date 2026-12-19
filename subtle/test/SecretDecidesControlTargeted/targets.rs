@@ -51,6 +51,20 @@ pub mod sealed {
     pub fn open(sk: &[u8]) -> u8 {
         if sk[0] & 1 == 1 { 1 } else { 0 } // $ Alert
     }
+
+    // Branches on a scratch buffer it erases by hand, which marks it secret.
+    pub fn erased(seed: &[u8; 32]) -> u8 {
+        let mut scratch = *seed;
+        let bit = scratch[0] & 1;
+        unsafe { core::ptr::write_volatile(&mut scratch, [0u8; 32]) };
+        if bit == 1 { 1 } else { 0 } // $ Alert
+    }
+
+    // Branches on a copy it does not erase, which nothing marks secret.
+    pub fn copied(seed: &[u8; 32]) -> u8 {
+        let copy = *seed;
+        if copy[0] & 1 == 1 { 1 } else { 0 }
+    }
 }
 
 // A module beside it is not.

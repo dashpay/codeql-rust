@@ -47,3 +47,17 @@ impl Key {
 }
 
 const SUPPORTED: [u8; 2] = [1, 2];
+
+// Compares a buffer it erases by hand, which marks it secret, with `==`.
+pub fn erased_matches(seed: &[u8; 32], other: &[u8; 32]) -> bool {
+    let mut scratch = *seed;
+    let same = scratch == *other; // $ Alert
+    unsafe { core::ptr::write_volatile(&mut scratch, [0u8; 32]) };
+    same
+}
+
+// Compares a buffer it does not erase, which nothing marks secret.
+pub fn copied_matches(seed: &[u8; 32], other: &[u8; 32]) -> bool {
+    let copy = *seed;
+    copy == *other
+}
