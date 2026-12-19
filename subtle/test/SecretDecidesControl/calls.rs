@@ -1,4 +1,4 @@
-use super::scalar::Scalar;
+use super::scalar::{Limbs, Scalar};
 
 impl Scalar {
     // Compares a count its helper fixes, whatever the limbs.
@@ -15,6 +15,21 @@ impl Scalar {
     pub fn bounds(&self) -> u64 {
         if u64::max(self.0[0], 1) > 2 { 1 } else { 0 } // $ Alert
     }
+
+    // Compares a width its method fixes, whatever the limbs.
+    pub fn wide(&self) -> u64 {
+        if Limbs([self.0[0], self.0[1]]).width() > 2 { 1 } else { 0 }
+    }
+
+    // Compares the limb its method picks out.
+    pub fn low(&self) -> u64 {
+        if Limbs([self.0[0], self.0[1]]).low() > 2 { 1 } else { 0 } // $ Alert
+    }
+
+    // Compares what a dependency's method computes from a limb.
+    pub fn rotates(&self) -> u64 {
+        if self.0[0].rotate_left(3) > 2 { 1 } else { 0 } // $ Alert
+    }
 }
 
 // Ignores the limbs, so returns nothing of them.
@@ -25,4 +40,16 @@ fn limb_count(_: &[u64; 4]) -> usize {
 // Returns the first limb.
 fn first(l: &[u64; 4]) -> u64 {
     l[0]
+}
+
+impl Limbs {
+    // Ignores the limbs, so returns nothing of them.
+    fn width(&self) -> u64 {
+        2
+    }
+
+    // Returns the first limb.
+    fn low(&self) -> u64 {
+        self.0[0]
+    }
 }
