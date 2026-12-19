@@ -63,6 +63,18 @@ pub fn kept_named(seed: u8) -> u8 {
     key[0]
 }
 
+// A parameter that a row names for this function fills a local.
+pub fn kept_nonce(nonce: &[u8; 32]) -> u8 {
+    let held = *nonce; // $ Alert
+    held[0]
+}
+
+// The same name in another function is public.
+pub fn kept_other(nonce: &[u8; 32]) -> u8 {
+    let held = *nonce;
+    held[0]
+}
+
 fn prf(prk: &[u8; 32], prev: Option<&[u8; 32]>, counter: u8) -> [u8; 32] {
     let mut out = *prk;
     if let Some(p) = prev {

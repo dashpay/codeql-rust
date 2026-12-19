@@ -64,19 +64,14 @@ extensions:
       extensible: ignoreTypes
     data: []
 
-  # Variables and parameters that carry a secret.
-  - addsTo:
-      pack: dashpay/codeql-rust-common
-      extensible: secretVariables
-    data: []
-
-  # Parameters that carry a secret, for the constant-time rule.
+  # Parameters and locals that carry a secret, by name, in a function, or in
+  # every function of a module or crate.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretParameters
     data: []
-      # | crate::module::function | parameter |
-      # | ----------------------- | --------- |
+      # | crate::module::function | variable |
+      # | ----------------------- | -------- |
 
   # Types and functions whose values carry a secret, for the constant-time rule.
   - addsTo:
