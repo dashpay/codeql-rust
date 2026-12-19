@@ -97,20 +97,23 @@ private class SecretValuePath extends ItemPath {
   SecretValuePath() { secretValues(this) }
 }
 
-/** Holds if `t` is a type a `secretValues` row names. */
-private predicate secretValueType(TypeItem t) { t = itemOf(any(SecretValuePath p)) }
+/** Holds if `t` is a type a `secretValues` or a `secretTypes` row names. */
+private predicate secretValueType(TypeItem t) {
+  t = itemOf(any(SecretValuePath p)) or isSecretType(t)
+}
 
 /**
  * Holds if `e` is a value of a type, or a borrow of one, or the result of a
  * call to a function or an impl of a trait function, that a `secretValues`
- * row names.
+ * row names. A value of a type a `secretTypes` row names counts as well.
  *
  * The impls of a named type build its values from nothing secret, but what
- * they are handed is as secret as anywhere else.
+ * they are handed is as secret as anywhere else. A derived erase only writes.
  */
 private predicate modeledSecret(Expr e) {
   exists(TypeItem t | t = borrowedItem(e) |
     secretValueType(t) and
+    not derivedErase(enclosingFunction(e)) and
     (
       not enclosingFunction(e) = implItem(any(Impl i | i.getSelf() = t))
       or
@@ -122,6 +125,14 @@ private predicate modeledSecret(Expr e) {
     f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
   |
     f = g or f.implements(g)
+  )
+}
+
+/** Holds if `f` is in a `Zeroize` or `Drop` impl that a derive writes. */
+private predicate derivedErase(Function f) {
+  exists(Impl i | f = implItem(i) |
+    i = any(TypeItem t).getADeriveMacroExpansion().getItem(_) and
+    i.getTrait().getCanonicalPath() = ["zeroize::Zeroize", "core::ops::drop::Drop"]
   )
 }
 
