@@ -9,7 +9,7 @@
  *              of the database, and an item that exists in a workspace one.
  * @kind problem
  * @precision high
- * @problem.severity error
+ * @problem.severity warning
  * @tags maintainability
  */
 
