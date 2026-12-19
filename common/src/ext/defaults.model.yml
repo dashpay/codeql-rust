@@ -73,7 +73,7 @@ extensions:
       # | crate::module::function | variable |
       # | ----------------------- | -------- |
 
-  # Types and functions whose values carry a secret, for the constant-time rule.
+  # Functions whose results carry a secret, for the constant-time rule.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretValues

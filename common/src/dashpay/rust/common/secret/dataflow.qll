@@ -87,8 +87,8 @@ private class ConstantTimeTargetPath extends ScopePath {
 }
 
 /**
- * Holds if the item at `path` carries a secret: a type in each of its values,
- * a function in what it returns. Rows live in `defaults.model.yml`.
+ * Holds if the function at `path` returns a secret. A type whose values are
+ * secret takes a `secretTypes` row. Rows live in `defaults.model.yml`.
  */
 extensible private predicate secretValues(string path);
 
@@ -97,22 +97,17 @@ private class SecretValuePath extends ItemPath {
   SecretValuePath() { secretValues(this) }
 }
 
-/** Holds if `t` is a type a `secretValues` or a `secretTypes` row names. */
-private predicate secretValueType(TypeItem t) {
-  t = itemOf(any(SecretValuePath p)) or isSecretType(t)
-}
-
 /**
- * Holds if `e` is a value of a type, or a borrow of one, or the result of a
- * call to a function or an impl of a trait function, that a `secretValues`
- * row names. A value of a type a `secretTypes` row names counts as well.
+ * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
+ * row names, or the result of a call to a function or an impl of a trait
+ * function that a `secretValues` row names.
  *
  * The impls of a named type build its values from nothing secret, but what
  * they are handed is as secret as anywhere else. A derived erase only writes.
  */
 private predicate modeledSecret(Expr e) {
   exists(TypeItem t | t = borrowedItem(e) |
-    secretValueType(t) and
+    isSecretType(t) and
     not derivedErase(enclosingFunction(e)) and
     (
       not enclosingFunction(e) = implItem(any(Impl i | i.getSelf() = t))
@@ -574,7 +569,7 @@ module SecretFlow<SecretPolicySig P> {
       exists(TypeItem t | t = inferredItem(n.asExpr()) |
         isWorkspaceFile(fileOf(t)) and
         not S::secretType(t) and
-        not secretValueType(t) and
+        not isSecretType(t) and
         not wipesDirectly(t)
         or
         not isWorkspaceFile(fileOf(t)) and
