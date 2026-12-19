@@ -221,15 +221,12 @@ private Expr outParamPlace(Expr arg) {
 }
 
 /**
- * Holds if the opaque call taking `arg` may carry it into `to`.
+ * Holds if the opaque call `call` taking `arg` may carry it into `to`.
  *
- * `to` is the call's result, or a later read of a local lent to the call for
+ * `to` is the call's result, or an access of a local lent to the call for
  * writing. A local is lent through an out-parameter or as the receiver, as
  * `copy_from_slice` does.
  */
-predicate opaqueStep(Expr arg, Expr to) { opaqueStepVia(_, arg, to) }
-
-/** Holds if `opaqueStep(arg, to)` holds through `call`. */
 predicate opaqueStepVia(Call call, Expr arg, Expr to) {
   opaqueCall(call) and
   arg = call.getAnArgument() and

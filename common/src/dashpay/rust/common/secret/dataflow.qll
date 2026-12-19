@@ -413,9 +413,13 @@ module SecretFlow<SecretPolicySig P> {
       or
       b.asExpr().(IndexExpr).getBase() = a.asExpr()
       or
-      // A dependency may write what it computes into a place it was lent;
-      // every read of that local is treated as carrying it afterwards.
-      opaqueStep(a.asExpr(), b.asExpr())
+      // A dependency may write what it computes into a place it was lent,
+      // which holds it from the call on.
+      exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) |
+        b.asExpr() = call or
+        b.asExpr().getParentNode+() = call or
+        readAfterLending(call, b.asExpr())
+      )
     }
 
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
@@ -627,11 +631,7 @@ module SecretFlow<SecretPolicySig P> {
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
       SecretFlowConfig::isAdditionalFlowStep(a, b) and
       // The flow follows a workspace method that a view is named after.
-      not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc)) and
-      // A buffer an opaque call writes holds the secret only after the call.
-      not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
-        not readAfterLending(call, b.asExpr())
-      )
+      not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc))
       or
       // A method out of sight may compute its result from a secret receiver or
       // argument.
@@ -783,10 +783,18 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Holds if `e` reads or borrows a local after `call` lends it. */
+  /**
+   * Holds if `e` reads or borrows a local after `call` lends it. A read in
+   * another callable, such as a closure, may run at any time.
+   */
   private predicate readAfterLending(Call call, VariableAccess e) {
     not e instanceof VariableWriteAccess and
-    afterLending(call, e.getVariable(), cfgNode(e))
+    (
+      afterLending(call, e.getVariable(), cfgNode(e))
+      or
+      lentTo(call, e.getVariable()) and
+      e.getEnclosingCallable() != call.getEnclosingCallable()
+    )
   }
 
   /**
