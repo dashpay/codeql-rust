@@ -611,11 +611,12 @@ module SecretFlow<SecretPolicySig P> {
         not afterLending(call, b.asExpr().(VariableAccess).getVariable(), cfgNode(b.asExpr()))
       )
       or
-      // A method result depends on a secret receiver or argument, comparisons
-      // and bit tests included. `publicOutcome` names the methods whose result
-      // is public, such as a length or whether an operation failed.
+      // A method out of sight may compute its result from a secret receiver or
+      // argument. `publicOutcome` names the methods whose result is public,
+      // such as a length or whether an operation failed.
       exists(MethodCallExpr mc | b.asExpr() = mc |
         a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
+        not visibleCall(mc) and
         not mc.getIdentifier().getText() = publicOutcome()
       )
       or

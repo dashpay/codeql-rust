@@ -20,3 +20,20 @@ impl Scalar {
         if R::from_limb(self.0[0]) > 2 { 1 } else { 0 } // $ Alert
     }
 }
+
+// A trait the workspace declares and implements nowhere, called on a value.
+pub trait Reduce {
+    fn reduce(&self, x: u64) -> u64;
+}
+
+impl Scalar {
+    // Compares what a trait method with no body computes from a limb.
+    pub fn reduces_generic<R: Reduce>(&self, r: &R) -> u64 {
+        if r.reduce(self.0[0]) > 2 { 1 } else { 0 } // $ Alert
+    }
+
+    // The same through a trait object.
+    pub fn reduces_dyn(&self, r: &dyn Reduce) -> u64 {
+        if r.reduce(self.0[0]) > 2 { 1 } else { 0 } // $ Alert
+    }
+}
