@@ -95,6 +95,12 @@ ItemNode itemWithin(ScopePath p) {
   holderOf(result) = itemWithin(p)
 }
 
+/**
+ * Holds if the first segment of `p` names no crate in the database. A crate
+ * spelt with `-` for `_`, or one the build leaves out, looks the same.
+ */
+predicate crateMissing(ModelPath p) { not exists(prefixItem(p, 0)) }
+
 /** Holds if the first segment of `p` names a crate of the workspace. */
 predicate workspaceRow(ModelPath p) {
   exists(prefixItem(p, 0).(CrateItemNode).getASourceFile().getFile().getRelativePath())
