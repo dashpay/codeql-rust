@@ -2,7 +2,8 @@
 # workspace specific parameters. See `template/qlpack.yml` for more information.
 
 extensions:
-  # Types that hold secret material, as `crate::module::Type`.
+  # Types that hold secret material, as `crate::module::Type`. Each of their
+  # values is secret to the constant-time rule too.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretTypes
@@ -87,8 +88,8 @@ extensions:
       extensible: sourceLineContent
     data: []
 
-  # Functions, or types, modules or crates whose functions, that must run in
-  # constant time.
+  # Functions that must run in constant time, with the workspace functions they
+  # call. A type, a module or a crate stands for all of its functions.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: constantTimeTargets
