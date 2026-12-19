@@ -640,7 +640,11 @@ module SecretFlow<SecretPolicySig P> {
         readAfterLending(call, b.asExpr())
       )
       or
-      exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
+      // The flow follows an operator the workspace overloads.
+      exists(BinaryExpr be | b.asExpr() = be |
+        a.asExpr() = [be.getLhs(), be.getRhs()] and
+        not isWorkspaceFile(fileOf(be.(Call).getStaticTarget()))
+      )
       or
       b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
       or
