@@ -420,6 +420,19 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /**
+   * Holds if `e` is searched by an adapter that stops at the first item that
+   * settles it, such as `all` or `contains`, or is what a search looks for.
+   */
+  predicate searchedInVariableTime(Expr e) {
+    exists(MethodCallExpr mc | shortCircuits(mc) |
+      e = mc.getReceiver()
+      or
+      mc.getIdentifier().getText() = search() and e = mc.getArgList().getAnArg()
+    ) and
+    flowScope(enclosingFunction(e))
+  }
+
   /** Holds if `c` is a field of a tuple, struct or variant, or an element. */
   private predicate builtContent(DataFlow::ContentSet c) {
     exists(DataFlow::Content k | k = c.getAReadContent() |
@@ -524,7 +537,8 @@ module SecretFlow<SecretPolicySig P> {
         bareReturnSink(n.asExpr(), _) or
         bareLocalSink(n.asExpr(), _) or
         copiedOutOfWiper(n.asExpr()) or
-        comparedInVariableTime(n.asExpr())
+        comparedInVariableTime(n.asExpr()) or
+        searchedInVariableTime(n.asExpr())
       ) and
       not auditedSink(n.asExpr())
     }
@@ -956,4 +970,7 @@ module SecretFlow<SecretPolicySig P> {
 
   /** Holds if `e` is secret material compared with an early-exit operator. */
   predicate variableTimeCompareEscape(Expr e) { secretReaches(e) and comparedInVariableTime(e) }
+
+  /** Holds if `e` is secret material an early-stopping adapter searches. */
+  predicate variableTimeSearchEscape(Expr e) { secretReaches(e) and searchedInVariableTime(e) }
 }

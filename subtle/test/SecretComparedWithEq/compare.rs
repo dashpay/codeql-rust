@@ -15,8 +15,35 @@ impl Key {
         bool::from(self.0.ct_eq(other)) & (self.0 == *other) // $ Alert
     }
 
-    // Compares one byte at a time, which is no `memcmp`.
+    // Stops at the first non-zero byte.
     pub fn is_null(&self) -> bool {
-        self.0.iter().all(|b| *b == 0)
+        self.0.iter().all(|b| *b == 0) // $ Alert
+    }
+
+    // Compares through `subtle`, and with `all` beside it.
+    pub fn is_weak(&self, other: &[u8; 32]) -> bool {
+        bool::from(self.0.ct_eq(other)) | self.0.iter().all(|b| *b == 0) // $ Alert
+    }
+
+    // Searches the bytes for a marker, stopping at the first.
+    pub fn marks(&self) -> Option<usize> {
+        self.0.iter().position(|b| *b == 0xff) // $ Alert
+    }
+
+    // Decides through `subtle`.
+    pub fn is_null_ct(&self) -> bool {
+        self.0.ct_eq(&[0u8; 32]).into()
+    }
+
+    // Searches a public table for a public version.
+    pub fn accepts(&self, v: u8) -> bool {
+        SUPPORTED.contains(&v)
+    }
+
+    // A length is public.
+    pub fn is_long(&self) -> bool {
+        self.0.len() > 16
     }
 }
+
+const SUPPORTED: [u8; 2] = [1, 2];
