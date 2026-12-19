@@ -1,4 +1,4 @@
-// A key, secret by a row naming its type.
+// A key, secret by a `secretTypes` row.
 pub struct Key(pub u64);
 
 impl Key {
