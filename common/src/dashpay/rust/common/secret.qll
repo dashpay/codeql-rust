@@ -203,23 +203,15 @@ private Expr wholeOf(Expr e) {
   result = wholeOf([e.(RefExpr).getExpr(), e.(DerefExpr).getExpr(), e.(ParenExpr).getExpr()])
 }
 
-/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
-private predicate payloadWipe(Pat p, Call wipe) {
+/**
+ * Holds if `wipe` erases `part`, the payload of the `Option` that `p` binds or
+ * a part of its tuple, which `whole` takes apart in place.
+ */
+private predicate payloadPartWipe(Pat p, TupleStructPat whole, IdentPat part, Call wipe) {
   inferredItem(p) instanceof OptionEnum and
-  exists(TupleStructPat whole, IdentPat part, Expr source |
+  exists(Expr source |
     takesApart(whole, source) and
-    // The payload itself, or one of its parts if each that is more than a
-    // scalar is erased as well.
-    (
-      part = whole.getField(0)
-      or
-      exists(TuplePat parts, int i | parts = whole.getField(0) and part = parts.getField(i) |
-        not parts.getAField() instanceof RestPat and
-        forall(int other | exists(parts.getField(other)) and other != i |
-          holdsScalarAt(p, other) or erasedWhole(_) = accessOf(parts.getField(other))
-        )
-      )
-    ) and
+    part = [whole.getField(0), whole.getField(0).(TuplePat).getAField()] and
     erasedWhole(wipe) = accessOf(part)
   |
     source.(RefExpr).isMut() and source.(RefExpr).getExpr() = accessOf(p)
@@ -231,13 +223,50 @@ private predicate payloadWipe(Pat p, Call wipe) {
   )
 }
 
-/** Holds if `wipe` erases the local `p` binds by hand. */
+/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
+private predicate payloadWipe(Pat p, Call wipe) {
+  exists(TupleStructPat whole, IdentPat part | payloadPartWipe(p, whole, part, wipe) |
+    // The payload itself, or one of its parts if each that is more than a
+    // scalar is erased on every path.
+    part = whole.getField(0)
+    or
+    exists(TuplePat parts | parts = whole.getField(0) |
+      not parts.getAField() instanceof RestPat and
+      forall(int i | exists(parts.getField(i)) |
+        holdsScalarAt(p, i) or erasedOnEveryPath(parts.getField(i))
+      )
+    )
+  )
+}
+
+/**
+ * Holds if `n` runs after `part` is bound and before any erase of it, on some
+ * path.
+ */
+private predicate partUnerasedAt(IdentPat part, CfgNode n) {
+  erasedWhole(_) = accessOf(part) and n = cfgOf(part)
+  or
+  exists(CfgNode prev | partUnerasedAt(part, prev) |
+    not erasedWhole(prev.getAstNode()) = accessOf(part) and n = prev.getASuccessor()
+  )
+}
+
+/** Holds if every path from where `part` is bound to the exit erases it. */
+private predicate erasedOnEveryPath(IdentPat part) {
+  erasedWhole(_) = accessOf(part) and
+  not exists(CfgNode n | partUnerasedAt(part, n) | not exists(n.getASuccessor()))
+}
+
+/**
+ * Holds if `wipe` erases the local `p` binds by hand, or a part of what its
+ * `Option` holds.
+ */
 private predicate wipeOf(IdentPat p, Expr wipe) {
   placeRoot(erasedBy(wipe)) = accessOf(p)
   or
   erasedByStep(p, wipe)
   or
-  payloadWipe(p, wipe)
+  payloadPartWipe(p, _, _, wipe)
 }
 
 /**
