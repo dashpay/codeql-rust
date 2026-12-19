@@ -260,15 +260,18 @@ predicate opaqueStepVia(Call call, Expr arg, Expr to) {
  * Holds if the path call `c` goes to `f`.
  *
  * Inference leaves `c` unresolved, or pins it to a dependency's trait method,
- * as it may for `Type::from_repr`. The method `f` has that name, in an impl for
- * the type that the path spells.
+ * as it may for `Type::from_repr`.
+ *
+ * `f` is a workspace method of the type the path resolves to. It implements
+ * that trait method or, left unresolved, has the name called.
  */
 predicate pathCallTarget(CallExpr c, Function f) {
   not isWorkspaceFile(fileOf(c.(Call).getStaticTarget())) and
   isWorkspaceFile(fileOf(f)) and
-  nameOf(f) = calledName(c) and
-  exists(Impl i |
-    f = implItem(i) and
-    implSelfName(i) = pathQualifierName(calledPath(c))
+  exists(Impl i | f = implItem(i) | i.getSelf() = resolvePath(calledPath(c).getQualifier())) and
+  (
+    f.implements(c.(Call).getStaticTarget())
+    or
+    not exists(c.(Call).getStaticTarget()) and nameOf(f) = calledName(c)
   )
 }

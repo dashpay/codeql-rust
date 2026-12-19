@@ -32,9 +32,6 @@ string implTraitName(Impl i) {
  */
 string implTraitPath(Impl i) { result = implTrait(i).getCanonicalPath() }
 
-/** Gets the type name from an impl block's self type. */
-string implSelfName(Impl i) { result = pathName(i.getSelfTy().(PathTypeRepr).getPath()) }
-
 /** Gets an item declared in `i`'s associated item list. */
 AssocItem implItem(Impl i) { result = i.getAssocItemList().getAnAssocItem() }
 
