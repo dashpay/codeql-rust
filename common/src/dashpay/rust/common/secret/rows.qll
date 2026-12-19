@@ -54,6 +54,11 @@ predicate unresolvedRow(Locatable site, string message) {
     site = siteOf(itemOf(p)) and
     message = fmt("model row `{0}` names no local `{1}`", p, local)
   )
+  or
+  exists(ModelPath p, string rule | strayRuleRow(p, rule) |
+    (if exists(siteOf(itemOf(p))) then site = siteOf(itemOf(p)) else site = firstSource()) and
+    message = fmt("model row `{0}` names no query `{1}`", p, rule)
+  )
 }
 
 /** Gets a source file of the workspace. */
