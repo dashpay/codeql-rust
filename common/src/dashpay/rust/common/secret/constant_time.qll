@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: MIT
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  *
- * @description Knows the few shapes of `eq` that run in constant time without
- *              `subtle`. Any other shape may stop at the first difference.
+ * @description Knows the few shapes of `eq` and of ordering that run in
+ *              constant time. Any other shape may stop at the first difference.
  */
 
 import dashpay.rust.common.ast
@@ -46,6 +46,63 @@ private predicate callsStandard(MethodCallExpr mc, string name) {
     // Only the standard library adds methods to a slice itself, `<[]>`.
     mc.getStaticTarget().getCanonicalPath().regexpMatch("(<?(core|alloc|std)::|<\\[\\]>::).*")
   else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
+}
+
+/**
+ * Holds if `f` decides by `subtle` alone: its body is `ct_eq` turned into a
+ * `bool`, or such answers joined with `&`.
+ *
+ * Anything beside it may stop at the first difference.
+ */
+private predicate decidesByCtEq(Function f) {
+  exists(StmtList body | body = f.getFunctionBody().getStmtList() |
+    body.getNumberOfStatements() = 0 and ctEqAnswer(body.getTailExpr())
+  )
+}
+
+/** Holds if `e` is a `ct_eq` turned into a `bool`, or two joined with `&`. */
+private predicate ctEqAnswer(Expr e) {
+  exists(Expr p | p = plain(e) |
+    callsCtEq(p.(MethodCallExpr).getReceiver()) and
+    p.(MethodCallExpr).getIdentifier().getText() = "into"
+    or
+    callsCtEq(p.(CallExpr).getArgList().getArg(0)) and
+    p.(CallExpr).getArgList().getNumberOfArgs() = 1 and
+    pathName(p.(CallExpr).getFunction().(PathExpr).getPath()) = "from"
+    or
+    callsCtEq(p.(EqualsOperation).getLhs().(MethodCallExpr).getReceiver()) and
+    p.(EqualsOperation).getLhs().(MethodCallExpr).getIdentifier().getText() = "unwrap_u8" and
+    p.(EqualsOperation).getRhs().(LiteralExpr).getTextValue() = "1"
+    or
+    p.(BinaryExpr).getOperatorName() = "&" and
+    ctEqAnswer(p.(BinaryExpr).getLhs()) and
+    ctEqAnswer(p.(BinaryExpr).getRhs())
+  )
+}
+
+/** Holds if `e` calls the `ct_eq` of a constant-time trait. */
+private predicate callsCtEq(Expr e) { callsCt(e, "ct_eq", ["ConstantTimeEq", "CtEq"]) }
+
+/**
+ * Holds if `e` calls `name` of one of `traits`, as `subtle` and `ctutils`
+ * define them, as a method or by its path.
+ *
+ * Inference leaves many of these unresolved, and then nothing in the workspace
+ * may share the name.
+ */
+bindingset[name, traits]
+private predicate callsCt(Expr e, string name, string traits) {
+  exists(Call c, string either |
+    c = plain(e) and callName(c) = name and either = traits.replaceAll(",", "|")
+  |
+    if exists(c.getStaticTarget())
+    then c.getStaticTarget().getCanonicalPath().regexpMatch(".*\\b(" + either + ")>?::" + name)
+    else
+      not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name |
+        not own = implItem(any(Impl i | implTraitName(i).regexpMatch(either))) and
+        not own = any(Trait t | nameOf(t).regexpMatch(either)).getAssocItemList().getAnAssocItem()
+      )
+  )
 }
 
 /** Holds if `e` is a literal zero. */
@@ -471,7 +528,7 @@ private predicate comparesFromOutside(TypeItem t) {
  * only when the last was equal.
  */
 predicate mayCompareInVariableTime(TypeItem t) {
-  not constantTimeEq(t) and
+  not decidesByCtEq(methodOf(t, "PartialEq", "eq")) and
   (
     not implementsTrait(t, "PartialEq")
     or
@@ -500,5 +557,143 @@ predicate mayCompareInVariableTime(TypeItem t) {
           count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
       )
     )
+  )
+}
+
+/**
+ * Holds if ordering two values of `t` may take a time that depends on them.
+ *
+ * A derived order is cleared only over one field that orders in constant time.
+ * One written by hand must use `subtle` and never branch.
+ */
+predicate mayOrderInVariableTime(TypeItem t) {
+  exists(Function f |
+    f = methodOf(t, ["PartialOrd", "Ord"], ["partial_cmp", "cmp", "lt", "le", "gt", "ge"])
+  |
+    derivedIn(t, f) and
+    (
+      t instanceof Union
+      or
+      partOf+(t) = t
+      or
+      mayOrderIn(typeIn(fieldsOf(t)))
+      or
+      count(typeIn(fieldsOf(t))) >
+        count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
+    )
+    or
+    not derivedIn(t, f) and
+    not ordersByCtCompare(f) and
+    not handsToCmp(t, f)
+  )
+  or
+  underCfg(t) and implementsTrait(t, ["PartialOrd", "Ord"])
+}
+
+/** Holds if `f` is of an impl that a derive of `t` writes. */
+private predicate derivedIn(TypeItem t, Function f) {
+  f = implItem(t.getADeriveMacroExpansion().getItem(_).(Impl))
+}
+
+/**
+ * Holds if ordering a field written as `tr` may stop part way through it.
+ *
+ * Nothing vouches for the order of a dependency's type.
+ */
+private predicate mayOrderIn(FieldTypeRepr tr) {
+  not exists(tr.getItem())
+  or
+  exists(TypeItem i | i = tr.getItem() and not i instanceof ScalarItem |
+    if carriesOne(i)
+    then
+      exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c) | mayOrderIn(c))
+      or
+      not exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c))
+    else (
+      isWorkspaceFile(fileOf(i)) and mayOrderInVariableTime(i)
+      or
+      not isWorkspaceFile(fileOf(i))
+    )
+  )
+}
+
+/**
+ * Holds if `f`, a `partial_cmp` of `t`, is `Some(self.cmp(other))`, and that
+ * `cmp` is the `Ord::cmp` of `t`, written by hand through `subtle`.
+ */
+private predicate handsToCmp(TypeItem t, Function f) {
+  nameOf(f) = "partial_cmp" and
+  exists(CallExpr some, MethodCallExpr cmp |
+    f.getFunctionBody().getStmtList().getNumberOfStatements() = 0 and
+    some = plain(f.getFunctionBody().getStmtList().getTailExpr()) and
+    calledName(some) = "Some" and
+    cmp = plain(some.getArgList().getArg(0)) and
+    cmp.getIdentifier().getText() = "cmp" and
+    cmp.getReceiver().(VariableAccess).getVariable().getSelfParam() = f.getSelfParam() and
+    cmp.getStaticTarget() = methodOf(t, "Ord", "cmp") and
+    not derivedIn(t, cmp.getStaticTarget()) and
+    ordersByCtCompare(cmp.getStaticTarget())
+  )
+}
+
+/**
+ * Holds if `f` orders through `subtle`, and never branches or compares more
+ * than scalars on its way.
+ *
+ * Every call in it must be one of those few, on scalars.
+ */
+private predicate ordersByCtCompare(Function f) {
+  not f.isAsync() and
+  not underCfg(f) and
+  exists(Call ct | enclosingFunction(ct) = f |
+    callsCt(ct, ["ct_gt", "ct_lt"], "ConstantTimeGreater,ConstantTimeLess,CtGt,CtLt")
+  ) and
+  not exists(AstNode n | enclosingFunction(n) = f |
+    n instanceof IfExpr or
+    n instanceof MatchExpr or
+    n instanceof LoopingExpr or
+    n instanceof TryExpr or
+    n instanceof ReturnExpr or
+    n instanceof ClosureExpr or
+    n.(BinaryExpr).getOperatorName() = ["&&", "||"]
+  ) and
+  forall(Call c | enclosingFunction(c) = f |
+    callsCt(c, ["ct_gt", "ct_lt"], "ConstantTimeGreater,ConstantTimeLess,CtGt,CtLt") and
+    forall(Expr side | side = operandOf(c) | scalarSide(side))
+    or
+    callName(c) = ["unwrap_u8", "into", "from", "Some"] and
+    if exists(c.getStaticTarget())
+    then not isWorkspaceFile(fileOf(c.getStaticTarget()))
+    else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = callName(c))
+    or
+    // An operator, such as the `-` of two answers. Comparisons are below.
+    c instanceof Operation and
+    forall(Expr side | side = c.(Operation).getAnOperand() | scalarSide(side))
+    or
+    callName(c) = ["cmp", "partial_cmp", "eq", "lt", "gt", "le", "ge"] and
+    forall(Expr side | side = operandOf(c) | scalarSide(side))
+  ) and
+  forall(Expr side | side = any(ComparisonOperation c | enclosingFunction(c) = f).getAnOperand() |
+    scalarSide(side)
+  )
+}
+
+/** Gets the name that `c` calls, by a method or by its path. */
+private string callName(Call c) {
+  result = c.(MethodCallExpr).getIdentifier().getText() or
+  result = pathName(c.(CallExpr).getFunction().(PathExpr).getPath())
+}
+
+/** Gets what `c` is called on or with: its receiver and its arguments. */
+private Expr operandOf(Call c) {
+  result = [c.(MethodCallExpr).getReceiver(), c.(MethodCallExpr).getArgList().getAnArg()] or
+  result = c.(CallExpr).getArgList().getAnArg()
+}
+
+/** Holds if `e` is a scalar, a number in the source, or a borrow of either. */
+private predicate scalarSide(Expr e) {
+  exists(Expr v | v = [e, e.(RefExpr).getExpr()] |
+    TI::inferType(v).(T::DataType).getTypeItem() instanceof ScalarItem or
+    v instanceof LiteralExpr
   )
 }

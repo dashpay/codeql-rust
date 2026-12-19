@@ -46,3 +46,6 @@ pub struct ConstantInCarrier(Option<Constant>);
 // Compares a scalar, which takes one instruction.
 #[derive(PartialEq)]
 pub struct Scalar(u128);
+
+#[derive(PartialEq, PartialOrd)]
+pub struct OrderedInOption(Option<[u8; 32]>); // $ Alert

@@ -46,3 +46,13 @@ pub struct Flagged {
     pub network: u32,
     pub key: Constant,
 } // $ SPURIOUS: Alert
+
+// Orders by one limb, and by the next only when the first is equal.
+#[derive(PartialEq, PartialOrd)]
+pub struct OrderedLimbs {
+    pub high: u64,
+    pub low: u64,
+} // $ Alert
+
+#[derive(PartialEq, PartialOrd)]
+pub struct OrderedScalar(u64);

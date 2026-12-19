@@ -24,6 +24,11 @@ impl Constant {
         self.0.ct_eq(&[0u8; 32]).into()
     }
 
+    // Decides through `subtle`, and with `all` beside it.
+    pub fn is_weak(&self, other: &[u8; 32]) -> bool {
+        bool::from(self.0.ct_eq(other)) | self.0.iter().all(|b| *b == 0)
+    } // $ Alert
+
     // A length is public.
     pub fn is_long(&self) -> bool {
         self.0.len() > 16

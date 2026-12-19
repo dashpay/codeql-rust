@@ -11,27 +11,5 @@ import dashpay.rust.common.ast
 import dashpay.rust.common.traits
 import rust
 
-/** Holds if `f` compares through `subtle`. */
-predicate callsCtEq(Function f) {
-  exists(MethodCallExpr mc |
-    mc.getEnclosingCallable() = f and
-    mc.getIdentifier().getText() = "ct_eq"
-  )
-  or
-  exists(PathExpr pe |
-    pe.getEnclosingCallable() = f and
-    pathName(pe.getPath()) = "ct_eq"
-  )
-}
-
-/**
- * Holds if `t` decides equality with `subtle`'s constant-time comparison.
- *
- * A derived `PartialEq` compares field by field and stops at the first
- * mismatch. How long it runs then reveals how much of the secret the caller
- * has guessed.
- */
-predicate constantTimeEq(TypeItem t) { callsCtEq(methodOf(t, "PartialEq", "eq")) }
-
 /** Holds if `p` spells `CtOption::new`, which carries an optional value. */
 predicate ctOptionNew(Path p) { pathName(p) = "new" and pathQualifierName(p) = "CtOption" }
