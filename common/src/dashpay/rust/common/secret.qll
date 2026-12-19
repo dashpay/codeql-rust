@@ -321,9 +321,9 @@ module Secret<SecretPolicySig P> {
     or
     storageType(tr.getItem())
     or
-    holdsMoreThanScalars([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)])
+    holdsMoreThanScalars([carried(tr, _), wrappedRepr(tr)])
     or
-    not exists([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)]) and
+    not exists([carried(tr, _), wrappedRepr(tr)]) and
     not tr.getItem() instanceof ScalarItem and
     not holdsNothing(tr) and
     not isWorkspaceFile(fileOf(tr.getItem()))
@@ -558,7 +558,7 @@ module Secret<SecretPolicySig P> {
       )
       or
       (holdsElements(tr) or printsArguments(tr.getItem())) and
-      (mayPrint([carriedRepr(tr), borrowedRepr(tr)]) or missesArgument(tr))
+      (mayPrint(carried(tr, _)) or missesArgument(tr))
       or
       exists(TypeItem i | i = tr.getItem() |
         isWorkspaceFile(fileOf(i)) and
@@ -670,7 +670,7 @@ module Secret<SecretPolicySig P> {
     or
     isBareEnum(tr.getItem())
     or
-    printsScalar([carriedRepr(tr), borrowedRepr(tr)])
+    printsScalar(carried(tr, _))
     or
     exists(TypeItem i | i = tr.getItem() and isWorkspaceFile(fileOf(i)) |
       debugReads(i, any(FieldTypeRepr read | printsScalar(read)))
