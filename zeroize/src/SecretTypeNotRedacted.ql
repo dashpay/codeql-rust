@@ -7,9 +7,11 @@
  * @name Secret type is not redacted
  * @description A secret type must not print its contents through Debug or Display.
  * @kind problem
- * @precision high
+ * @precision medium
+ * @security-severity 6.5
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-532
  */
 
 import dashpay.rust.common.fmt

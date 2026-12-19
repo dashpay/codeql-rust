@@ -8,8 +8,10 @@
  * @description Secret material must not leave a function in a type that does not erase it.
  * @kind problem
  * @precision high
+ * @security-severity 5.5
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-226
  */
 
 import dashpay.rust.common.secret.rules

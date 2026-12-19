@@ -9,8 +9,10 @@
  *              searched with an adapter, that stops early.
  * @kind problem
  * @precision high
+ * @security-severity 5.9
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-208
  */
 
 import dashpay.rust.common.secret.rules

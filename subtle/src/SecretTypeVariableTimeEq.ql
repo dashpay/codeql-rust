@@ -7,9 +7,11 @@
  * @name Secret type compares or orders in variable time
  * @description A secret type must decide equality and order in constant time.
  * @kind problem
- * @precision high
+ * @precision medium
+ * @security-severity 5.9
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-208
  */
 
 import dashpay.rust.common.secret.rules
