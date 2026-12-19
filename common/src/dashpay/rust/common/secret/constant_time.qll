@@ -89,19 +89,20 @@ private predicate callsCtEq(Expr e) { callsCt(e, "ct_eq", ["ConstantTimeEq", "Ct
  * define them, as a method or by its path.
  *
  * Inference leaves many of these unresolved, and then nothing in the workspace
- * may share the name.
+ * may share the name but an impl of those traits.
  */
 bindingset[name, traits]
 private predicate callsCt(Expr e, string name, string traits) {
-  exists(Call c, string either |
-    c = plain(e) and callName(c) = name and either = traits.replaceAll(",", "|")
+  exists(Call c, string trait |
+    c = plain(e) and
+    callName(c) = name and
+    trait = "(subtle|ctutils)::(\\w+::)*(" + traits.replaceAll(",", "|") + ")"
   |
     if exists(c.getStaticTarget())
-    then c.getStaticTarget().getCanonicalPath().regexpMatch(".*\\b(" + either + ")>?::" + name)
+    then c.getStaticTarget().getCanonicalPath().regexpMatch("(.*[<\\s])?" + trait + ">?::" + name)
     else
       not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name |
-        not own = implItem(any(Impl i | implTraitName(i).regexpMatch(either))) and
-        not own = any(Trait t | nameOf(t).regexpMatch(either)).getAssocItemList().getAnAssocItem()
+        not own = implItem(any(Impl i | implTraitPath(i).regexpMatch(trait)))
       )
   )
 }

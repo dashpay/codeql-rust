@@ -54,3 +54,26 @@ impl PartialOrd for OrderedImpostor {
         Some(gt.cmp(&0))
     }
 }
+
+mod lattice {
+    // A trait named like the constant-time one of `ctutils`, which is not it.
+    pub trait CtEq {
+        fn ct_eq(&self, other: &Self) -> subtle::Choice;
+    }
+}
+
+// Compares through a trait of that name, which stops at the first difference.
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct Lookalike([u8; 32]); // $ Alert
+
+impl lattice::CtEq for Lookalike {
+    fn ct_eq(&self, other: &Self) -> subtle::Choice {
+        subtle::Choice::from((self.0 == other.0) as u8)
+    }
+}
+
+impl PartialEq for Lookalike {
+    fn eq(&self, other: &Self) -> bool {
+        lattice::CtEq::ct_eq(self, other).into()
+    }
+}
