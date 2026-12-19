@@ -618,8 +618,8 @@ module SecretFlow<SecretPolicySig P> {
         not isWorkspaceFile(fileOf(t)) and
         t = itemOf(any(IgnoredType p))
       ) and
-      // A row that names the value itself outranks what its type says.
-      not secretParameter(n.asExpr())
+      // A copy keeps what a row says of the value it copies.
+      makesValue(n.asExpr())
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
@@ -667,6 +667,14 @@ module SecretFlow<SecretPolicySig P> {
       (isSink(n) or readsWhole(n.asExpr())) and
       exists(c)
     }
+  }
+
+  /**
+   * Holds if `e` makes a value of its type, by a call or a constructor, or
+   * reads one out of a field or, as an index is a call, out of a list.
+   */
+  private predicate makesValue(Expr e) {
+    e instanceof Call or e instanceof CallExpr or e instanceof StructExpr or e instanceof FieldExpr
   }
 
   /**

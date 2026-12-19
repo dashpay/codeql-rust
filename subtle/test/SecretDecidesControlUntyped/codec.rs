@@ -37,6 +37,26 @@ pub fn check(x: Word) -> u8 {
     if x.0 & 1 != 0 { 1 } else { 0 } // $ Alert
 }
 
+// Branches on a bit of a word of a list a row names.
+pub fn pick(xs: [Word; 2]) -> u8 {
+    if xs[0].0 & 1 != 0 { 1 } else { 0 } // $ MISSING: Alert
+}
+
+// A pair of words, secret here by a row naming the parameter.
+pub struct Pair {
+    pub a: Word,
+}
+
+// Branches on a bit of a word of a pair a row names.
+pub fn pick_field(h: Pair) -> u8 {
+    if h.a.0 & 1 != 0 { 1 } else { 0 } // $ MISSING: Alert
+}
+
+// Picks a point by an index a row names.
+pub fn pick_at(pts: [Point; 2], i: usize) -> u8 {
+    if pts[i].0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
 fn decode_streamed(bytes: &[u8], out: &mut [u16]) {
     let mut out = out.iter_mut();
     for pair in bytes.chunks_exact(2) {
@@ -87,4 +107,25 @@ pub fn mix(nonce: u8) -> u8 {
 // Searches a password, stopping at the first match.
 pub fn has_digit(pw: &str) -> bool {
     pw.contains('7') // $ Alert
+}
+
+// Branches on a bit of a copy of a parameter a row names.
+pub fn check_copy(x: Word) -> u8 {
+    let y = x;
+    if y.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
+// A point of the workspace, public though made from a secret.
+pub struct Point(pub u64);
+
+impl Point {
+    fn mul_base(w: &Word) -> Point {
+        Point(w.0.wrapping_mul(7))
+    }
+}
+
+// Branches on a point made from a parameter a row names.
+pub fn commit(x: Word) -> u8 {
+    let p = Point::mul_base(&x);
+    if p.0 & 1 != 0 { 1 } else { 0 }
 }
