@@ -509,7 +509,7 @@ module SecretFlow<SecretPolicySig P> {
         or
         secretVariable(n.asExpr())
         or
-        secretValue(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
+        modeledSecret(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
       )
       or
       kind = TDeclared() and zeroizingTyped(n.asExpr())

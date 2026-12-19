@@ -3,7 +3,7 @@
 
 extensions:
   # Types that hold secret material, as `crate::module::Type`. Each of their
-  # values is secret to the constant-time rule too.
+  # values is secret too, not only what their fields hold.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretTypes

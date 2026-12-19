@@ -14,3 +14,13 @@ pub fn derived(seed: u8) -> [u8; 32] {
 pub fn derived_wrapped(seed: u8) -> Zeroizing<[u8; 32]> {
     Zeroizing::new(derive(seed))
 }
+
+// Returns the bytes of a dependency key, secret by a `secretTypes` row.
+pub fn exported(sk: &blst::min_pk::SecretKey) -> [u8; 32] {
+    sk.to_bytes() // $ Alert
+}
+
+// Returns them in `Zeroizing`.
+pub fn exported_wrapped(sk: &blst::min_pk::SecretKey) -> Zeroizing<[u8; 32]> {
+    Zeroizing::new(sk.to_bytes())
+}

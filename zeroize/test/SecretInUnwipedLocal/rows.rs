@@ -27,3 +27,21 @@ pub fn expanded(seed: u8) -> u8 {
     let held = expand(seed);
     held[0]
 }
+
+// Keeps the bytes of a dependency key, secret by a `secretTypes` row.
+pub fn exported(sk: &blst::min_pk::SecretKey) -> u8 {
+    let held = sk.to_bytes(); // $ Alert
+    held[0]
+}
+
+// Keeps them in `Zeroizing`.
+pub fn exported_wrapped(sk: &blst::min_pk::SecretKey) -> u8 {
+    let held = Zeroizing::new(sk.to_bytes());
+    held[0]
+}
+
+// Keeps the bytes of the public key, which an `ignoreTypes` row would clear.
+pub fn exported_public(sk: &blst::min_pk::SecretKey) -> u8 {
+    let held = sk.sk_to_pk().to_bytes(); // $ SPURIOUS: Alert
+    held[0]
+}
