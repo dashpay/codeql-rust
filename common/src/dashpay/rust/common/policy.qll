@@ -14,16 +14,30 @@ import dashpay.rust.common.source_lines
 import dashpay.rust.common.traits
 import rust
 
-/**
- * Gets the text of the `cfg_attr` `a` from its row, less comments, quoted
- * strings and space.
- */
+/** Gets the row of the `cfg_attr` `a`, less comments and space. */
 private string cfgAttrText(Attr a) {
   exists(string relPath, string content |
     a.getMeta() instanceof CfgAttrMeta and
     fileRelPath(fileOf(a), relPath) and
     sourceLineContent(relPath, startLine(a), content) and
-    result = content.regexpReplaceAll("\"[^\"]*\"|/\\*.*?\\*/|//.*|\\s", "")
+    result = content.regexpReplaceAll("(\"[^\"]*\")|/\\*.*?\\*/|//.*|\\s", "$1")
+  )
+}
+
+/**
+ * Holds if no crate that holds `a` has the option that its `cfg_attr` asks
+ * for. Only a lone option is read, such as `feature = "std"`.
+ */
+private predicate cfgAttrOff(Attr a) {
+  a.getMeta().(CfgAttrMeta).getCfgPredicate() instanceof CfgAtom and
+  exists(string option, File f |
+    option =
+      cfgAttrText(a).regexpCapture("#!?\\[cfg_attr\\(([^,]*),.*", 1).regexpReplaceAll("\\s", "") and
+    f = fileOf(a) and
+    exists(Crate c | c.getASourceFile().getFile() = f) and
+    not exists(Crate c | c.getASourceFile().getFile() = f |
+      c.getACfgOption().regexpReplaceAll("\\s", "") = option
+    )
   )
 }
 
@@ -31,12 +45,14 @@ private string cfgAttrText(Attr a) {
  * Gets the last segment of a trait that the `cfg_attr` `a` derives.
  *
  * The extractor does not expand it, so its row is read, and only in a
- * `derive(..)` that the attribute has.
+ * `derive(..)` that the attribute has. One the crate turns off derives nothing.
  */
 private string cfgAttrDerive(Attr a) {
   pathName(a.getMeta().(CfgAttrMeta).getAMeta().(TokenTreeMeta).getPath()) = "derive" and
+  not cfgAttrOff(a) and
   result =
     cfgAttrText(a)
+        .regexpReplaceAll("\"[^\"]*\"", "")
         .regexpFind("(?<=\\bderive\\()[^()]*", _, _)
         .splitAt(",")
         .regexpReplaceAll(".*::", "") and
