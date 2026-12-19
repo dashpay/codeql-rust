@@ -668,7 +668,7 @@ module Secret<SecretPolicySig P> {
   /** Holds if `t` can be compared in a time that depends on its contents. */
   predicate variableTimeSecretEq(TypeItem t) {
     comparedSecret(t) and
-    implementsTrait(t, "core::cmp::PartialEq") and
+    hasTrait(t, "core::cmp::PartialEq") and
     mayCompareInVariableTime(t)
   }
 
