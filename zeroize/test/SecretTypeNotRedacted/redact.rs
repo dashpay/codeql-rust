@@ -107,3 +107,15 @@ pub struct Handed([u8; 32]); // $ Alert
 pub fn hand(bytes: [u8; 32]) -> zeroize::Zeroizing<Handed> {
     zeroize::Zeroizing::new(Handed(bytes))
 }
+
+// Borrows a target that redacts, so prints nothing of it.
+#[derive(Debug)]
+pub struct Signer<'a> {
+    pub key: &'a Redacted,
+}
+
+// Borrows a target that prints.
+#[derive(Debug)]
+pub struct PrintingSigner<'a> {
+    pub key: &'a Printed,
+} // $ Alert
