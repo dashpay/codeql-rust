@@ -153,15 +153,6 @@ predicate movedOut(Pat p) {
 }
 
 /**
- * Gets a method call on the local bound by `p`, or on a place projected from
- * it.
- */
-MethodCallExpr callOn(Pat p) { placeRoot(result.getReceiver()) = accessOf(p) }
-
-/** Holds if `method` is called on the local bound by `p`. */
-predicate callsOn(Pat p, string method) { callOn(p).getIdentifier().getText() = method }
-
-/**
  * Gets a part that the constructor `e` takes: a tuple, an array, a struct or
  * a variant.
  */
