@@ -418,7 +418,8 @@ module SecretFlow<SecretPolicySig P> {
 
   /**
    * Holds if a secret in `a` is in `b` too: through a borrow, a `?`, a
-   * dereference, a view, a field, an element or an opaque call.
+   * dereference, a view, a field or an opaque call. Taint tracking reads
+   * elements on its own.
    */
   predicate secretStep(DataFlow::Node a, DataFlow::Node b) {
     b.asExpr().(RefExpr).getExpr() = a.asExpr()
@@ -440,10 +441,8 @@ module SecretFlow<SecretPolicySig P> {
         ]
     )
     or
-    // A field or an element of a secret value is secret.
+    // A field of a secret value is secret.
     b.asExpr().(FieldExpr).getContainer() = a.asExpr()
-    or
-    b.asExpr().(IndexExpr).getBase() = a.asExpr()
     or
     // A dependency may write what it computes into a place it was lent,
     // which holds it from the call on.
