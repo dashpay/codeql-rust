@@ -315,7 +315,7 @@ module Secret<SecretPolicySig P> {
    */
   predicate secretType(TypeItem t) {
     (heldSecret(t) or declaresErase(t)) and
-    fileOf(t).fromSource() and
+    isWorkspaceFile(fileOf(t)) and
     not isTestCode(t)
   }
 
