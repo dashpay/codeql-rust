@@ -4,12 +4,12 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 // `contrib/gen_srclines.py` writes them, unless a comment says otherwise.
 
 // Erases on drop through a derive that a `cfg_attr` adds.
-#[cfg_attr(unix, derive(Zeroize, ZeroizeOnDrop))]
+#[cfg_attr(target_pointer_width = "64", derive(Zeroize, ZeroizeOnDrop))]
 pub struct Gated([u8; 32]);
 
 // The same, over several lines.
 #[cfg_attr(
-    unix,
+    target_pointer_width = "64",
     derive(Zeroize, ZeroizeOnDrop)
 )]
 pub struct Spread([u8; 32]);
@@ -19,11 +19,11 @@ pub struct Spread([u8; 32]);
 pub struct Commented([u8; 32]); // $ Alert
 
 // Names the derive in a comment only, in a row of an older generator.
-#[cfg_attr(unix, derive(Zeroize))] // or ZeroizeOnDrop
+#[cfg_attr(target_pointer_width = "64", derive(Zeroize))] // or ZeroizeOnDrop
 pub struct CommentedGate([u8; 32]); // $ Alert
 
 // Names the derive outside a `derive`.
-#[cfg_attr(unix, doc = "derive(ZeroizeOnDrop)", derive(Zeroize))]
+#[cfg_attr(target_pointer_width = "64", doc = "derive(ZeroizeOnDrop)", derive(Zeroize))]
 pub struct Documented([u8; 32]); // $ Alert
 
 // Derives only under a feature that the crate does not have.
@@ -35,7 +35,7 @@ pub struct Absent([u8; 32]); // $ Alert
 pub struct Wide([u8; 32]);
 
 // Derives under any of a set of options, one of which the crate has.
-#[cfg_attr(any(feature = "absent", unix), derive(Zeroize, ZeroizeOnDrop))]
+#[cfg_attr(any(feature = "absent", target_pointer_width = "64"), derive(Zeroize, ZeroizeOnDrop))]
 pub struct Either([u8; 32]);
 
 // Names the derive in a string that escapes its quotes.
