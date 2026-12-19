@@ -564,7 +564,8 @@ predicate mayCompareInVariableTime(TypeItem t) {
  * Holds if ordering two values of `t` may take a time that depends on them.
  *
  * A derived order is cleared only over one field that orders in constant time.
- * One written by hand must use `subtle` and never branch.
+ * One written by hand must use `subtle` and never branch. One that is not seen,
+ * as a `cfg_attr` derives it, may be either.
  */
 predicate mayOrderInVariableTime(TypeItem t) {
   exists(Function f |
@@ -589,7 +590,10 @@ predicate mayOrderInVariableTime(TypeItem t) {
     not handsToCmp(t, f)
   )
   or
-  underCfg(t) and implementsTrait(t, ["core::cmp::PartialOrd", "core::cmp::Ord"])
+  exists(string trait | trait = ["core::cmp::PartialOrd", "core::cmp::Ord"] |
+    hasTrait(t, trait) and
+    (underCfg(t) or not implementsTrait(t, trait))
+  )
 }
 
 /** Holds if `f` is of an impl that a derive of `t` writes. */
