@@ -88,3 +88,24 @@ pub fn mix(nonce: u8) -> u8 {
 pub fn has_digit(pw: &str) -> bool {
     pw.contains('7') // $ Alert
 }
+
+// Branches on a bit of a copy of a parameter a row names.
+pub fn check_copy(x: Word) -> u8 {
+    let y = x;
+    if y.0 & 1 != 0 { 1 } else { 0 } // $ Alert
+}
+
+// A point of the workspace, public though made from a secret.
+pub struct Point(pub u64);
+
+impl Point {
+    fn mul_base(w: &Word) -> Point {
+        Point(w.0.wrapping_mul(7))
+    }
+}
+
+// Branches on a point made from a parameter a row names.
+pub fn commit(x: Word) -> u8 {
+    let p = Point::mul_base(&x);
+    if p.0 & 1 != 0 { 1 } else { 0 }
+}
