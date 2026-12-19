@@ -62,13 +62,28 @@ private string cfgAttrDerive(Attr a) {
 /** Holds if a `cfg_attr` of `t` derives a trait named `name`. */
 predicate hasDerive(TypeItem t, string name) { name = cfgAttrDerive(t.getAnAttr()) }
 
+/** Gets the last segment of the path `path`, such as `Debug`. */
+bindingset[path]
+private string lastSegment(string path) { result = path.regexpCapture("(.*::)?(\\w+)", 2) }
+
 /**
  * Holds if `t` implements the trait at the canonical path `trait`, through an
  * impl the extractor saw or a derive read from source.
  */
 bindingset[trait]
 predicate hasTrait(TypeItem t, string trait) {
-  implementsTrait(t, trait) or hasDerive(t, trait.regexpCapture("(.*::)?(\\w+)", 2))
+  implementsTrait(t, trait) or hasDerive(t, lastSegment(trait))
+}
+
+/**
+ * Holds if `t` derives the trait at the canonical path `trait`, through a
+ * derive the extractor expanded or one read from source.
+ */
+bindingset[trait]
+predicate derivesTrait(TypeItem t, string trait) {
+  hasDerivedImpl(t, trait)
+  or
+  not implementsTrait(t, trait) and hasDerive(t, lastSegment(trait))
 }
 
 /**
