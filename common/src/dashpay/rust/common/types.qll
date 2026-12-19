@@ -8,7 +8,6 @@
  */
 
 import dashpay.rust.common.ast
-import dashpay.rust.common.paths
 import dashpay.rust.common.policy
 import rust
 private import codeql.rust.internal.typeinference.Type as T
@@ -217,22 +216,9 @@ predicate borrowTyped(AstNode n) {
 }
 
 /**
- * Holds if the dependency type at `path` is `Copy`.
- *
- * The extractor leaves dependency derives unexpanded. Rows live in
- * `defaults.model.yml`.
- */
-extensible predicate allowCopyableTypes(string path);
-
-/** A path an `allowCopyableTypes` row names. */
-private class CopyableType extends ModelPath {
-  CopyableType() { allowCopyableTypes(this) }
-}
-
-/**
  * Holds if the type of `n` at `path` is known not to be `Copy`.
  *
- * A dependency's type is not, as its derives are not seen.
+ * A dependency's type is not, as a derive under `cfg_attr` is not seen.
  */
 private predicate neverCopies(AstNode n, TI::TypePath path) {
   exists(TypeItem t | t = inferredItemAt(n, path) |
@@ -266,8 +252,6 @@ private predicate copyTypedAt(AstNode n, TI::TypePath path) {
     or
     not (t instanceof OptionEnum or t instanceof Builtins::ArrayType) and
     hasTrait(t, "Copy")
-    or
-    t = itemOf(any(CopyableType p))
   )
 }
 
