@@ -10,6 +10,9 @@
 import dashpay.rust.common.ast
 import dashpay.rust.common.traits
 import rust
+private import codeql.rust.internal.PathResolution
 
-/** Holds if `p` spells `CtOption::new`, which carries an optional value. */
-predicate ctOptionNew(Path p) { pathName(p) = "new" and pathQualifierName(p) = "CtOption" }
+/** Holds if `p` names `CtOption::new`, which carries an optional value. */
+predicate ctOptionNew(Path p) {
+  resolvePath(p).(Function).getCanonicalPath() = "<subtle::CtOption>::new"
+}
