@@ -592,7 +592,7 @@ module SecretFlow<SecretPolicySig P> {
     predicate isBarrier(DataFlow::Node n) {
       isTestCode(n.asExpr())
       or
-      n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
+      publicOutcome(n.asExpr())
       or
       enumerateIndex(n.asExpr())
       or
@@ -617,12 +617,10 @@ module SecretFlow<SecretPolicySig P> {
       )
       or
       // A method out of sight may compute its result from a secret receiver or
-      // argument. `publicOutcome` names the methods whose result is public,
-      // such as a length.
+      // argument.
       exists(MethodCallExpr mc | b.asExpr() = mc |
         a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
-        opaqueCall(mc) and
-        not mc.getIdentifier().getText() = publicOutcome()
+        opaqueCall(mc)
       )
       or
       // The flow follows a workspace body, and a constructor keeps each
@@ -742,8 +740,13 @@ module SecretFlow<SecretPolicySig P> {
     not n = cfgNode(v.getPat())
   }
 
-  /** Gets the name of a method whose result is public whatever its input. */
-  string publicOutcome() { result = ["len", "is_empty", "capacity"] }
+  /**
+   * Holds if `mc` calls a length or capacity of the standard library, public
+   * whatever the items are.
+   */
+  predicate publicOutcome(MethodCallExpr mc) {
+    standardOrUnique(mc, ["len", "is_empty", "capacity"])
+  }
 
   /** Flow from secret material to what decides control flow or an address. */
   module Control = TaintTracking::Global<SecretControlConfig>;
