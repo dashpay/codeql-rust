@@ -82,7 +82,7 @@ extensions:
       extensible: secretValues
     data: []
 
-  # Source lines that hold look-out keywords, as `contrib/gen_srclines.py` writes them.
+  # Each `cfg` and `cfg_attr`, as `contrib/gen_srclines.py` writes them.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: sourceLineContent
