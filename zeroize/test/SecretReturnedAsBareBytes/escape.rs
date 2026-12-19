@@ -95,3 +95,13 @@ pub fn nested(key: &Key) -> ((u8, [u8; 4]), Zeroizing<[u8; 32]>) {
 pub fn twice_wrapped(key: &Key) -> Option<Result<([u8; 32], u8), ()>> {
     Some(Ok((key.0, 1))) // $ Alert
 }
+
+// An array carries its items out as bare as a plain return.
+pub fn both_halves(key: &Key) -> [[u8; 32]; 2] {
+    [key.0, key.0] // $ Alert
+}
+
+// Returns each copy in `Zeroizing`.
+pub fn both_wrapped(key: &Key) -> [Zeroizing<[u8; 32]>; 2] {
+    [Zeroizing::new(key.0), Zeroizing::new(key.0)]
+}

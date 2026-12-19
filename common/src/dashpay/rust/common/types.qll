@@ -97,7 +97,10 @@ private TI::TypePath argPath(TypeItem t, int i) {
     TI::TypePath::singleton(any(T::DataType d | d.getTypeItem() = t).getPositionalTypeParameter(i))
 }
 
-/** Gets a path into `tr` that only `Option`, `Result` and tuples lie above. */
+/**
+ * Gets a path into `tr` that only `Option`, `Result`, tuples and arrays lie
+ * above.
+ */
 private TI::TypePath payloadPath(TypeRepr tr) {
   exists(spelledItem(tr, result)) and result.isEmpty()
   or
@@ -105,7 +108,7 @@ private TI::TypePath payloadPath(TypeRepr tr) {
     outer = payloadPath(tr) and
     t = spelledItem(tr, outer) and
     (
-      (t instanceof OptionEnum or t instanceof ResultEnum) and
+      (t instanceof OptionEnum or t instanceof ResultEnum or t instanceof Builtins::ArrayType) and
       result = outer.append(argPath(t, 0))
       or
       t instanceof Builtins::TupleType and result = outer.append(argPath(t, _))
@@ -116,8 +119,8 @@ private TI::TypePath payloadPath(TypeRepr tr) {
 /**
  * Holds if `tr` hands back owned bytes that nothing will erase.
  *
- * An `Option`, a `Result` or a tuple carries its payload to the caller as bare
- * as a plain return would, so the wrapper is looked through.
+ * An `Option`, a `Result`, a tuple or an array carries its payload to the
+ * caller as bare as a plain return would, so the wrapper is looked through.
  */
 predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
 
