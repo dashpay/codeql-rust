@@ -272,7 +272,7 @@ module SecretFlow<SecretPolicySig P> {
   private TupleExpr builtTuple(Expr e) {
     result = e
     or
-    calledName(e) = ["Ok", "Some"] and
+    e.(TupleVariantExpr).getVariant() = [any(OptionEnum o).getSome(), any(ResultEnum r).getOk()] and
     result = builtTuple(e.(CallExpr).getArgList().getArg(0))
   }
 
