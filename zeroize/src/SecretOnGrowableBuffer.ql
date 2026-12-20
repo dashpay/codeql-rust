@@ -19,5 +19,5 @@ from Locatable e, string message
 where
   growableSecret(e) and
   message = "secret type is backed by a growable buffer" and
-  not Secrets::ignoreLeakAt(e)
+  not Secrets::ignoreLeakAt(e, "rust/zeroize/secret-on-growable-buffer")
 select e, message

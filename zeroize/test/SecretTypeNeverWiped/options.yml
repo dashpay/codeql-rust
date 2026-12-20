@@ -2,3 +2,4 @@ qltest_cargo_check: true
 qltest_dependencies:
   - zeroize = { version = "1.8", features = ["derive"] }
   - hybrid-array = { version = "0.4", features = ["zeroize"] }
+  - arrayvec = { version = "0.7", features = ["zeroize"] }

@@ -46,6 +46,30 @@ one, most findings will be missed.**
        - ["wallet::keys::SigningKey"]
    ```
 
+   Every path is written in full, starting with its crate. A scope is a function, a module or a crate, and stands for
+   every function in it. `constantTimeTargets` also takes a type, for its methods. An item is a function or a type.
+
+   | Extensible            | Columns         | Meaning                                                           |
+   | --------------------- | --------------- | ----------------------------------------------------------------- |
+   | `secretTypes`         | type            | Its values are secret.                                            |
+   | `secretParameters`    | scope, variable | Each variable of that name in the scope is secret.                |
+   | `secretValues`        | function        | What it returns is secret.                                        |
+   | `constantTimeTargets` | scope           | Its functions, and those they call, run in constant time.         |
+   | `ignoreLeak`          | item, query id  | What the query finds in the item is ignored. `""` stands for all. |
+   | `ignoreSinks`         | function, local | The local was audited by hand.                                    |
+
+   A `secretParameters` row marks parameters and locals alike, one that shadows another too, for the rules of both
+   packs.
+
+   A dependency type erases itself on drop without a row if it implements `ZeroizeOnDrop`, or if one derive gives it
+   both `Zeroize` and `Drop`. A marker that asks the same of what the type holds, as `Option`'s does, is not taken as
+   one. A type that erases in a hand-written `Drop` and has no marker needs an `erasingTypes` row. A dependency type
+   that derefs to a slice is raw storage without a row.
+
+   A row that names nothing is reported by `UnresolvedModelRow` and `UnmatchedPathRow`. So is a row that names a
+   function where its hook takes a type, or a type where it takes a function, in the workspace or in a dependency. Both
+   packs ship them, so running both reports such a row twice.
+
 3. Optionally, run [`gen_srclines.py`](./contrib/gen_srclines.py) from the same release before each analysis. CodeQL
    doesn't record the contents of `#[cfg(..)]` and `#[cfg_attr(..)]`, which this compensates for by preprocessing your
    sources. This may require additional integration with your lint/CI workflow.
@@ -53,6 +77,18 @@ one, most findings will be missed.**
    ```sh
    python3 gen_srclines.py .github/codeql/extensions/codeql-rust-srclines
    ```
+
+### Migrating from `20261215.0.0`
+
+A row for an extensible that is gone fails the analysis. Rewrite such rows as follows.
+
+- `constantTimeCrates`: a `constantTimeTargets` row that names the crate.
+- `secretVariables`: a `secretParameters` row that names the crate, or a narrower scope, and the variable.
+- `secretValues` for a type: a `secretTypes` row, which puts the type under the `zeroize` rules too.
+  `UnresolvedModelRow` reports a row left behind.
+- `ignoreLeak`: a second column with the query id, or `""` for every query.
+- `allowCopyableTypes`: none. A dependency's derived `Copy` is seen, but not one under `cfg_attr`, so a value of such a
+  type handed to a wiper by value counts as moved.
 
 ### GitHub Actions
 

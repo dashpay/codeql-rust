@@ -2,16 +2,11 @@
 # workspace specific parameters. See `template/qlpack.yml` for more information.
 
 extensions:
-  # Types that hold secret material, as `crate::module::Type`.
+  # Types that hold secret material, as `crate::module::Type`. Each of their
+  # values is secret to the constant-time rule too.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretTypes
-    data: []
-
-  # Dependency types that are `Copy`, leaving the original behind on move.
-  - addsTo:
-      pack: dashpay/codeql-rust-common
-      extensible: allowCopyableTypes
     data: []
 
   # Non-`zeroize` methods that erase a value.
@@ -26,23 +21,26 @@ extensions:
       extensible: constantTimeTypes
     data: []
 
-  # Dependency types that erase themselves on drop.
+  # Dependency types that erase themselves on drop, but implement no
+  # `ZeroizeOnDrop` and derive no `Drop` beside `Zeroize` to say so.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: erasingTypes
     data: []
 
-  # Dependency types that serve as raw storage
+  # Dependency types that serve as raw storage, but deref to no slice.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: storageTypes
     data: []
 
-  # Known violations
+  # Known violations, in a function or a type, for one query id or for all.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: ignoreLeak
     data: []
+      # | crate::module::function | query id, or "" for all |
+      # | ----------------------- | ----------------------- |
 
   # Paths of code that does not ship, as `matches` patterns on the path below
   # the source root, which starts with `/`. A module named `build` ships, so
@@ -69,21 +67,16 @@ extensions:
       extensible: ignoreTypes
     data: []
 
-  # Variables and parameters that carry a secret.
-  - addsTo:
-      pack: dashpay/codeql-rust-common
-      extensible: secretVariables
-    data: []
-
-  # Parameters that carry a secret, for the constant-time rule.
+  # Parameters and locals that carry a secret, by name, in a function, or in
+  # every function of a module or crate.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretParameters
     data: []
-      # | crate::module::function | parameter |
-      # | ----------------------- | --------- |
+      # | crate::module::function | variable |
+      # | ----------------------- | -------- |
 
-  # Types and functions whose values carry a secret, for the constant-time rule.
+  # Functions whose results carry a secret, for the constant-time rule.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: secretValues
@@ -95,13 +88,8 @@ extensions:
       extensible: sourceLineContent
     data: []
 
-  # Crates whose arithmetic on secrets must run in constant time.
-  - addsTo:
-      pack: dashpay/codeql-rust-common
-      extensible: constantTimeCrates
-    data: []
-
-  # Functions, or types whose methods, must run in constant time.
+  # Functions that must run in constant time, with the workspace functions they
+  # call. A type, a module or a crate stands for all of its functions.
   - addsTo:
       pack: dashpay/codeql-rust-common
       extensible: constantTimeTargets

@@ -37,9 +37,6 @@ signature module SecretPolicySig {
 
   /** Gets the unit holding `f`, such as its crate. */
   string unitOf(File f);
-
-  /** Holds if `f` owns arithmetic on secrets, which must decide no branch. */
-  predicate constantTimeFile(File f);
 }
 
 /**
@@ -77,15 +74,35 @@ predicate stopsEarly(Function f, string how) {
 }
 
 /**
- * Holds if leaks in the function or type at `path` are ignored until fixed.
+ * Holds if what the rule `rule` finds in the function or type at `path` is
+ * ignored until fixed. A rule is a query id, and an empty one stands for all.
  *
  * Rows live in `defaults.model.yml`.
  */
-extensible predicate ignoreLeak(string path);
+extensible predicate ignoreLeak(string path, string rule);
 
 /** A path an `ignoreLeak` row names. */
-private class IgnoreLeakPath extends ModelPath {
-  IgnoreLeakPath() { ignoreLeak(this) }
+private class IgnoreLeakPath extends ItemPath {
+  IgnoreLeakPath() { ignoreLeak(this, _) }
+}
+
+/** Holds if `id` is the id of a query that an `ignoreLeak` row may name. */
+private predicate leakRule(string id) {
+  id =
+    [
+      "rust/subtle/secret-compared-with-eq", "rust/subtle/secret-decides-control",
+      "rust/subtle/secret-test-stops-early", "rust/subtle/secret-type-variable-time-eq",
+      "rust/zeroize/secret-copied-out-of-zeroizing", "rust/zeroize/secret-in-unwiped-local",
+      "rust/zeroize/secret-on-growable-buffer", "rust/zeroize/secret-returned-as-bare-bytes",
+      "rust/zeroize/secret-type-never-wiped", "rust/zeroize/secret-type-not-redacted",
+      "rust/zeroize/unsound-flat-wipe", "rust/zeroize/wipe-skipped-by-try",
+      "rust/zeroize/wiping-function-returns-bare-bytes"
+    ]
+}
+
+/** Holds if the `ignoreLeak` row `path`, `rule` names no query. */
+predicate strayRuleRow(string path, string rule) {
+  ignoreLeak(path, rule) and rule != "" and not leakRule(rule)
 }
 
 /**
@@ -360,7 +377,7 @@ module Secret<SecretPolicySig P> {
       (
         not exists(fieldTypeRepr(tr.getItem()))
         or
-        storageType(tr.getItem())
+        storageType(tr.getItem()) and not leavesToElements(tr)
         or
         fieldNotWiped(fieldTypeRepr(tr.getItem()))
       )
@@ -372,6 +389,50 @@ module Secret<SecretPolicySig P> {
       // A workspace wrapper holds what its own fields hold.
       exists(TypeItem w | w = tr.getItem() |
         isWorkspaceFile(fileOf(w)) and fieldNotWiped(fieldTypeRepr(w))
+      )
+    )
+  }
+
+  /**
+   * Holds if `tr` is storage that no row names, which holds an element that
+   * erases itself, or a workspace type that wraps such fields. What else it
+   * carries is judged as a carrier's would be.
+   */
+  private predicate leavesToElements(FieldTypeRepr tr) {
+    not storageRow(tr.getItem()) and
+    exists(TypeItem e | e = carriedRepr(tr).getItem() | wipesItself(e) or wrapsWipers(e))
+  }
+
+  /** Holds if `t` erases itself on drop, or is `Zeroizing`. */
+  private predicate wipesItself(TypeItem t) { t instanceof ZeroizingStruct or wipesDirectly(t) }
+
+  /**
+   * Holds if `w` is a workspace type with a field that erases itself, and
+   * every other field does too, is a scalar, or wraps such fields in turn.
+   */
+  private predicate wrapsWipers(TypeItem w) { holdsWipingField(w) and not mayLeaveUnerased(w) }
+
+  /** Holds if the workspace type `w` holds, at any depth, a wiping field. */
+  private predicate holdsWipingField(TypeItem w) {
+    isWorkspaceFile(fileOf(w)) and
+    exists(TypeItem i | i = fieldTypeRepr(w).getItem() | wipesItself(i) or holdsWipingField(i))
+  }
+
+  /**
+   * Holds if the workspace type `w` has a field that neither erases itself,
+   * nor is a scalar, nor is a workspace type whose fields all do the same.
+   */
+  private predicate mayLeaveUnerased(TypeItem w) {
+    isWorkspaceFile(fileOf(w)) and
+    exists(FieldTypeRepr f | f = fieldTypeRepr(w) |
+      not wipesItself(f.getItem()) and
+      not f.getItem() instanceof ScalarItem and
+      (
+        not isWorkspaceFile(fileOf(f.getItem()))
+        or
+        not exists(fieldTypeRepr(f.getItem()))
+        or
+        mayLeaveUnerased(f.getItem())
       )
     )
   }
@@ -686,15 +747,18 @@ module Secret<SecretPolicySig P> {
   }
 
   /**
-   * Holds if leaks reported at `l` are ignored.
+   * Holds if what the rule `rule` reports at `l` is ignored.
    *
    * Either `l` is the item, or it sits in the function, that an `ignoreLeak`
-   * row names.
+   * row for that rule, or for every rule, names.
    */
-  predicate ignoreLeakAt(Locatable l) {
-    exists(Function f | f = l or f = enclosingFunction(l) | f = itemOf(any(IgnoreLeakPath p)))
-    or
-    l.(TypeItem) = itemOf(any(IgnoreLeakPath p))
+  bindingset[rule]
+  predicate ignoreLeakAt(Locatable l, string rule) {
+    exists(IgnoreLeakPath p | ignoreLeak(p, ["", rule]) |
+      exists(Function f | f = l or f = enclosingFunction(l) | f = itemOf(p))
+      or
+      l.(TypeItem) = itemOf(p)
+    )
   }
 
   /** Holds if `f` is covered by the rules over locals. */

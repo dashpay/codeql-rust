@@ -28,7 +28,7 @@ private import codeql.rust.internal.typeinference.TypeMention
 extensible predicate constantTimeTypes(string path);
 
 /** A path a `constantTimeTypes` row names. */
-private class ConstantTimeType extends ModelPath {
+private class ConstantTimeType extends TypePath {
   ConstantTimeType() { constantTimeTypes(this) }
 }
 

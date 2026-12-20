@@ -44,7 +44,7 @@ predicate hasTrait(TypeItem t, string name) { implementsTrait(t, name) or hasDer
 extensible predicate secretTypes(string path);
 
 /** A type path a `secretTypes` row names. */
-private class SecretTypePath extends ModelPath {
+private class SecretTypePath extends TypePath {
   SecretTypePath() { secretTypes(this) }
 }
 
