@@ -180,12 +180,15 @@ TypeItem constructedWith(VariableAccess va) {
 
 /**
  * Holds if `call` goes to a dependency, whose body the extractor leaves out,
- * or to a target that inference cannot pin down.
+ * to a declaration with no body, or to a target that inference cannot pin
+ * down.
  *
  * Its result is assumed to carry whatever its arguments carried.
  */
 predicate opaqueCall(Call call) {
-  exists(Function f | f = call.getStaticTarget() | not isWorkspaceFile(fileOf(f)))
+  exists(Function f | f = call.getStaticTarget() |
+    not isWorkspaceFile(fileOf(f)) or not exists(f.getFunctionBody())
+  )
   or
   not exists(call.getStaticTarget())
 }

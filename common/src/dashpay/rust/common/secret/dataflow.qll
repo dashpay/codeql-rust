@@ -22,6 +22,7 @@ import codeql.rust.dataflow.DataFlow
 import codeql.rust.dataflow.TaintTracking
 private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
+private import codeql.rust.internal.PathResolution
 
 /**
  * Holds if the local `local` of the function at `path` is ignored as a sink.
@@ -336,8 +337,7 @@ module SecretFlow<SecretPolicySig P> {
    * is an argument to a call whose callee cannot answer for it, the receiver
    * of a method that consumes it, or an operand of an operator.
    */
-  predicate copiedOutOfWiper(PrefixExpr e) {
-    e.getOperatorName() = "*" and
+  predicate copiedOutOfWiper(DerefExpr e) {
     inferredItem(e.getExpr()) instanceof ZeroizingStruct and
     flowScope(enclosingFunction(e)) and
     not scalarTyped(e) and
@@ -360,8 +360,7 @@ module SecretFlow<SecretPolicySig P> {
    * That compiles to `memcmp`, which stops at the first mismatch.
    */
   predicate comparedInVariableTime(Expr e) {
-    exists(BinaryExpr be |
-      be.getOperatorName() = ["==", "!="] and
+    exists(EqualityOperation be |
       e = [be.getLhs(), be.getRhs()] and
       (arrayTyped(e) or S::bytesExpr(e) or e instanceof IndexExpr) and
       flowScope(enclosingFunction(be))
@@ -396,8 +395,7 @@ module SecretFlow<SecretPolicySig P> {
       b.asExpr().(TryExpr).getExpr() = a.asExpr()
       or
       // A dereference copies what the borrow points at, `*tweak`.
-      b.asExpr().(PrefixExpr).getOperatorName() = "*" and
-      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      b.asExpr().(DerefExpr).getExpr() = a.asExpr()
       or
       // A view of or copy taken from a secret value is the value.
       exists(MethodCallExpr mc |
@@ -527,18 +525,10 @@ module SecretFlow<SecretPolicySig P> {
       or
       e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
       or
-      // A short-circuiting adapter stops at the first item that settles it.
-      exists(MethodCallExpr mc |
-        mc.getIdentifier().getText() =
-          [
-            "any", "all", "position", "rposition", "find", "find_map", "contains", "starts_with",
-            "ends_with", "take_while", "skip_while"
-          ] and
-        e = mc.getReceiver()
-      )
+      e = any(MethodCallExpr mc | shortCircuits(mc)).getReceiver()
       or
       // `&&` and `||` decide whether their right side runs at all.
-      e = any(BinaryExpr be | be.getOperatorName() = ["&&", "||"]).getLhs()
+      e = any(BinaryLogicalOperation be).getLhs()
       or
       exists(BinaryExpr be |
         be.getOperatorName() = ["/", "%", "/=", "%="] and
@@ -561,6 +551,31 @@ module SecretFlow<SecretPolicySig P> {
           ["eq", "ne", "partial_cmp", "cmp"])
     )
   }
+
+  /**
+   * Holds if `mc` calls an adapter or a search that may stop at the first item
+   * that settles it. A workspace body of that name, which the flow reads, is
+   * none, unless it implements `Iterator`.
+   */
+  private predicate shortCircuits(MethodCallExpr mc) {
+    exists(string name | name = mc.getIdentifier().getText() |
+      name = [iteratorAdapter(), search()] and
+      opaqueCall(mc)
+      or
+      name = iteratorAdapter() and
+      exists(Function g | g = any(IteratorTrait t).getAssocItemList().getAnAssocItem() |
+        mc.getStaticTarget().implements(g)
+      )
+    )
+  }
+
+  /** Gets the name of an `Iterator` adapter that may stop early. */
+  private string iteratorAdapter() {
+    result = ["any", "all", "position", "rposition", "find", "find_map", "take_while", "skip_while"]
+  }
+
+  /** Gets the name of a search that may stop early. */
+  private string search() { result = ["contains", "starts_with", "ends_with"] }
 
   /** Holds if `e` is a float, which divides in constant time. */
   private predicate isFloat(Expr e) { borrowedItem(e) instanceof Builtins::FloatingPointType }
@@ -590,7 +605,7 @@ module SecretFlow<SecretPolicySig P> {
     predicate isBarrier(DataFlow::Node n) {
       isTestCode(n.asExpr())
       or
-      n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
+      publicOutcome(n.asExpr())
       or
       enumerateIndex(n.asExpr())
       or
@@ -603,26 +618,32 @@ module SecretFlow<SecretPolicySig P> {
         not isWorkspaceFile(fileOf(t)) and
         t = itemOf(any(IgnoredType p))
       ) and
-      // A row that names the value itself outranks what its type says.
-      not secretParameter(n.asExpr())
+      // A copy keeps what a row says of the value it copies, and a row that
+      // names a function outranks the type it returns.
+      makesValue(n.asExpr()) and
+      not modeledSecret(n.asExpr())
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
       SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      // The flow follows a workspace method that a view is named after.
+      not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc)) and
       // A buffer an opaque call writes holds the secret only after the call.
       not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
-        not afterLending(call, b.asExpr().(VariableAccess).getVariable(), cfgNode(b.asExpr()))
+        not readAfterLending(call, b.asExpr())
       )
       or
-      // A method result depends on a secret receiver or argument, comparisons
-      // and bit tests included. `publicOutcome` names the methods whose result
-      // is public, such as a length or whether an operation failed.
+      // A method out of sight may compute its result from a secret receiver or
+      // argument.
       exists(MethodCallExpr mc | b.asExpr() = mc |
         a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
-        not mc.getIdentifier().getText() = publicOutcome()
+        opaqueCall(mc)
       )
       or
-      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
+      // The flow follows a workspace body, and a constructor keeps each
+      // argument in its field, so only a call out of sight is taken to compute
+      // its result from every argument.
+      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg() and opaqueCall(c))
       or
       // A call, the workspace's own included, may write what it computes from
       // one argument into a buffer lent beside it, as a decoder fills `out`.
@@ -631,18 +652,38 @@ module SecretFlow<SecretPolicySig P> {
         a.asExpr() = call.getAnArgument() and
         lent != a.asExpr() and
         b.asExpr() = v.getAnAccess() and
-        afterLending(call, v, cfgNode(b.asExpr()))
+        readAfterLending(call, b.asExpr())
       )
       or
-      exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
+      // The flow follows an operator the workspace overloads.
+      exists(BinaryExpr be | b.asExpr() = be |
+        a.asExpr() = [be.getLhs(), be.getRhs()] and
+        not isWorkspaceFile(fileOf(be.(Call).getStaticTarget()))
+      )
       or
-      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      b.asExpr().(PrefixExpr).getExpr() = a.asExpr() and
+      not isWorkspaceFile(fileOf(b.asExpr().(Call).getStaticTarget()))
       or
       b.asExpr().(CastExpr).getExpr() = a.asExpr()
       or
       // A range is as secret as where it starts or ends.
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
+
+    // A constructor keeps a secret in a field, which a sink still reads, and
+    // so does a step out of sight that computes from the whole value.
+    predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
+      (isSink(n) or readsWhole(n.asExpr())) and
+      exists(c)
+    }
+  }
+
+  /**
+   * Holds if `e` makes a value of its type, by a call or a constructor, or
+   * reads one out of a field or, as an index is a call, out of a list.
+   */
+  private predicate makesValue(Expr e) {
+    e instanceof Call or e instanceof CallExpr or e instanceof StructExpr or e instanceof FieldExpr
   }
 
   /**
@@ -692,6 +733,30 @@ module SecretFlow<SecretPolicySig P> {
     else not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name)
   }
 
+  /**
+   * Holds if `e` goes into a call, a method or an operator that may compute
+   * from all of it. Whether an `Option` or a `Result` holds a value does not
+   * depend on the value.
+   */
+  private predicate readsWhole(Expr e) {
+    exists(MethodCallExpr mc | opaqueCall(mc) |
+      e = mc.getArgList().getAnArg()
+      or
+      e = mc.getReceiver() and
+      not mc.getStaticTarget().getCanonicalPath() =
+        [
+          "<core::option::Option>::is_some", "<core::option::Option>::is_none",
+          "<core::result::Result>::is_ok", "<core::result::Result>::is_err"
+        ]
+    )
+    or
+    exists(CallExpr c | opaqueCall(c) | e = c.getArgList().getAnArg())
+    or
+    e = [any(BinaryExpr be).getLhs(), any(BinaryExpr be).getRhs()]
+    or
+    e = any(PrefixExpr pe).getExpr()
+  }
+
   /** Gets the control flow node of `n`. */
   private CfgNode cfgNode(AstNode n) { result.getAstNode() = n }
 
@@ -718,9 +783,15 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
+  /** Holds if `e` reads or borrows a local after `call` lends it. */
+  private predicate readAfterLending(Call call, VariableAccess e) {
+    not e instanceof VariableWriteAccess and
+    afterLending(call, e.getVariable(), cfgNode(e))
+  }
+
   /**
-   * Holds if `n` runs after `call` lends `v`, before `v` is bound again, so a
-   * read at `n` may see what the call wrote.
+   * Holds if `n` runs after `call` lends `v`, before `v` is bound or assigned
+   * again, so a read at `n` may see what the call wrote.
    */
   private predicate afterLending(Call call, Variable v, CfgNode n) {
     (
@@ -728,12 +799,39 @@ module SecretFlow<SecretPolicySig P> {
       or
       exists(CfgNode m | afterLending(call, v, m) and n = m.getASuccessor())
     ) and
-    not n = cfgNode(v.getPat())
+    not n = cfgNode(v.getPat()) and
+    not n = cfgNode(any(AssignmentExpr ae | ae.getLhs() = v.getAnAccess()))
   }
 
-  /** Gets the name of a method whose result is public whatever its input. */
-  string publicOutcome() {
-    result = ["len", "is_empty", "capacity", "is_ok", "is_err", "is_some", "is_none"]
+  /**
+   * Holds if `mc` calls a length or capacity of the standard library, or of a
+   * dependency's container that derefs to a slice or a `str`, public whatever
+   * the items are.
+   */
+  predicate publicOutcome(MethodCallExpr mc) {
+    exists(string name | name = ["len", "is_empty", "capacity"] |
+      standardOrUnique(mc, name)
+      or
+      exists(Impl i | mc.getStaticTarget() = implItem(i) |
+        nameOf(mc.getStaticTarget()) = name and
+        not exists(i.getTrait()) and
+        not isWorkspaceFile(fileOf(i)) and
+        derefsToView(i.getSelf())
+      )
+    )
+  }
+
+  /** Holds if `t` derefs to a slice or a `str`. */
+  private predicate derefsToView(TypeItem t) {
+    exists(Impl i, TypeAlias target |
+      i.getSelf() = t and
+      i.getTrait().getCanonicalPath() = "core::ops::deref::Deref" and
+      target = implItem(i) and
+      target.getName().getText() = "Target"
+    |
+      target.getTypeRepr() instanceof SliceTypeRepr or
+      resolvePath(target.getTypeRepr().(PathTypeRepr).getPath()) instanceof Builtins::Str
+    )
   }
 
   /** Flow from secret material to what decides control flow or an address. */
@@ -772,7 +870,7 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /** Holds if `e` copies secret material out of `Zeroizing` by value. */
-  predicate copiedOutEscape(PrefixExpr e) { secretReaches(e) and copiedOutOfWiper(e) }
+  predicate copiedOutEscape(DerefExpr e) { secretReaches(e) and copiedOutOfWiper(e) }
 
   /** Holds if `e` is secret material compared with an early-exit operator. */
   predicate variableTimeCompareEscape(Expr e) { secretReaches(e) and comparedInVariableTime(e) }

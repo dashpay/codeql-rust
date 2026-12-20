@@ -38,7 +38,7 @@ impl Scalar {
         (a & mask) | (b & !mask)
     }
 
-    // Whether a value is zero is public, as a caller rejects it and retries.
+    // Whether the limbs are empty is public, as their length is.
     pub fn rejects(&self) -> u64 {
         if self.0.is_empty() { 0 } else { 1 }
     }
