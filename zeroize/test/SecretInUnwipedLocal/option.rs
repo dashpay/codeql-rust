@@ -152,3 +152,31 @@ pub fn byte_erased(key: &Key) -> bool {
     }
     held.is_some()
 }
+
+// Erases one copy on each branch, which leaves the other behind.
+pub fn split_erased(key: &Key, first_only: bool) -> bool {
+    let mut held = Some((key.0, key.0)); // $ Alert
+    if let Some((first, second)) = held.as_mut() {
+        if first_only {
+            first.zeroize();
+        } else {
+            second.zeroize();
+        }
+    }
+    held.is_some()
+}
+
+// Erases both copies on each branch.
+pub fn split_both(key: &Key, first_last: bool) -> bool {
+    let mut held = Some((key.0, key.0));
+    if let Some((first, second)) = held.as_mut() {
+        if first_last {
+            second.zeroize();
+            first.zeroize();
+        } else {
+            first.zeroize();
+            second.zeroize();
+        }
+    }
+    held.is_some()
+}

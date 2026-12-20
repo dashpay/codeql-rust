@@ -1,0 +1,4 @@
+qltest_cargo_check: true
+qltest_dependencies:
+  - zeroize = { version = "1.8", features = ["derive"] }
+  - blst = { version = "0.3" }

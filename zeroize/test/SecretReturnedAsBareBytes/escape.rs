@@ -95,3 +95,32 @@ pub fn nested(key: &Key) -> ((u8, [u8; 4]), Zeroizing<[u8; 32]>) {
 pub fn twice_wrapped(key: &Key) -> Option<Result<([u8; 32], u8), ()>> {
     Some(Ok((key.0, 1))) // $ Alert
 }
+
+// An array carries its items out as bare as a plain return.
+pub fn both_halves(key: &Key) -> [[u8; 32]; 2] {
+    [key.0, key.0] // $ Alert
+}
+
+// Returns each copy in `Zeroizing`.
+pub fn both_wrapped(key: &Key) -> [Zeroizing<[u8; 32]>; 2] {
+    [Zeroizing::new(key.0), Zeroizing::new(key.0)]
+}
+
+// Returns the key that a pattern takes apart.
+pub fn taken_apart(key: &Key) -> [u8; 32] {
+    let Key(bytes) = key;
+    *bytes // $ Alert
+}
+
+// The same, in a `match` arm.
+pub fn matched(key: &Key) -> [u8; 32] {
+    match key {
+        Key(bytes) => *bytes,
+    } // $ Alert
+}
+
+// Returns what a pattern takes apart in `Zeroizing`.
+pub fn taken_wrapped(key: &Key) -> Zeroizing<[u8; 32]> {
+    let Key(bytes) = key;
+    Zeroizing::new(*bytes)
+}

@@ -162,6 +162,20 @@ MethodCallExpr callOn(Pat p) { placeRoot(result.getReceiver()) = accessOf(p) }
 predicate callsOn(Pat p, string method) { callOn(p).getIdentifier().getText() = method }
 
 /**
+ * Gets a part that the constructor `e` takes: a tuple, an array, a struct or
+ * a variant.
+ */
+Expr builtPart(Expr e) {
+  result = e.(TupleExpr).getAField()
+  or
+  result = e.(ArrayListExpr).getAnExpr()
+  or
+  result = e.(StructExpr).getStructExprFieldList().getAField().getExpr()
+  or
+  result = [e.(TupleStructExpr), e.(TupleVariantExpr).(CallExpr)].getArgList().getAnArg()
+}
+
+/**
  * Gets a type built with `va` as a field, as in `Self(va)`, `Name(va)` or
  * `Name { field: va }`.
  *
@@ -207,15 +221,12 @@ private Expr outParamPlace(Expr arg) {
 }
 
 /**
- * Holds if the opaque call taking `arg` may carry it into `to`.
+ * Holds if the opaque call `call` taking `arg` may carry it into `to`.
  *
- * `to` is the call's result, or a later read of a local lent to the call for
+ * `to` is the call's result, or an access of a local lent to the call for
  * writing. A local is lent through an out-parameter or as the receiver, as
  * `copy_from_slice` does.
  */
-predicate opaqueStep(Expr arg, Expr to) { opaqueStepVia(_, arg, to) }
-
-/** Holds if `opaqueStep(arg, to)` holds through `call`. */
 predicate opaqueStepVia(Call call, Expr arg, Expr to) {
   opaqueCall(call) and
   arg = call.getAnArgument() and
@@ -249,15 +260,18 @@ predicate opaqueStepVia(Call call, Expr arg, Expr to) {
  * Holds if the path call `c` goes to `f`.
  *
  * Inference leaves `c` unresolved, or pins it to a dependency's trait method,
- * as it may for `Type::from_repr`. The method `f` has that name, in an impl for
- * the type that the path spells.
+ * as it may for `Type::from_repr`.
+ *
+ * `f` is a workspace method of the type the path resolves to. It implements
+ * that trait method or, left unresolved, has the name called.
  */
 predicate pathCallTarget(CallExpr c, Function f) {
   not isWorkspaceFile(fileOf(c.(Call).getStaticTarget())) and
   isWorkspaceFile(fileOf(f)) and
-  nameOf(f) = calledName(c) and
-  exists(Impl i |
-    f = implItem(i) and
-    implSelfName(i) = pathQualifierName(calledPath(c))
+  exists(Impl i | f = implItem(i) | i.getSelf() = resolvePath(calledPath(c).getQualifier())) and
+  (
+    f.implements(c.(Call).getStaticTarget())
+    or
+    not exists(c.(Call).getStaticTarget()) and nameOf(f) = calledName(c)
   )
 }

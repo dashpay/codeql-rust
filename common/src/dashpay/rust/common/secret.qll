@@ -115,35 +115,40 @@ predicate derivedFunction(Function f) {
   f = implItem(any(TypeItem t).getADeriveMacroExpansion().getItem(_).(Impl))
 }
 
-/** Holds if `f` returns `e`, in any nesting of tuples, `Some` and `Ok`. */
+/**
+ * Gets a part that `e` hands on as it is, where the bare bytes rule still
+ * finds it: in a tuple, an array, `Some`, `Ok` or `CtOption::new`.
+ */
+private Expr carriedPart(Expr e) {
+  result = e.(TupleExpr).getAField()
+  or
+  result = e.(ArrayListExpr).getAnExpr()
+  or
+  result = e.(ArrayRepeatExpr).getRepeatOperand()
+  or
+  e.(TupleVariantExpr).getVariant() = [any(OptionEnum o).getSome(), any(ResultEnum r).getOk()] and
+  result = e.(CallExpr).getArgList().getAnArg()
+  or
+  ctOptionNew(calledPath(e)) and result = e.(CallExpr).getArgList().getAnArg()
+}
+
+/**
+ * Holds if `f` returns `e`, at any depth of tuples, arrays, `Some`, `Ok` and
+ * `CtOption::new`.
+ */
 private predicate handedBack(Callable f, Expr e) {
   returnedValue(f, e)
   or
-  exists(TupleExpr te | handedBack(f, te) and e = te.getAField())
-  or
-  exists(CallExpr c |
-    handedBack(f, c) and calledName(c) = ["Some", "Ok"] and e = c.getArgList().getAnArg()
-  )
+  exists(Expr built | handedBack(f, built) and e = carriedPart(built))
 }
 
 /**
  * Holds if the callable binding the local `p` binds returns it bare.
  *
- * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or a value built to return
- * hands the caller the same storage, so the local is not left behind.
+ * Wrapping it in `Some`, `Ok`, `CtOption`, a tuple or an array hands the
+ * caller the same storage, so the local is not left behind.
  */
-predicate returnedLocal(Pat p) {
-  exists(Callable f, VariableAccess va | f = p.getEnclosingCallable() and va = accessOf(p) |
-    handedBack(f, va)
-    or
-    returnedValue(f, any(CallExpr c | ctOptionNew(calledPath(c)) and va = c.getArgList().getAnArg()))
-    or
-    returnedValue(f,
-      any(CallExpr c | va = c.getArgList().getAnArg() and exists(constructedWith(va))))
-    or
-    returnedValue(f, any(StructExpr se | va = se.getStructExprFieldList().getAField().getExpr()))
-  )
-}
+predicate returnedLocal(Pat p) { handedBack(p.getEnclosingCallable(), accessOf(p)) }
 
 /** Gets the control flow node of `n`. */
 private CfgNode cfgOf(AstNode n) { result.getAstNode() = n }
@@ -157,6 +162,21 @@ private predicate takesApart(Pat whole, Expr e) {
   exists(MatchExpr m | m.getMatchArmList().getAnArm().getPat() = whole and m.getScrutinee() = e)
   or
   exists(ForExpr f | f.getPat() = whole and f.getIterable() = e)
+}
+
+/**
+ * Holds if `p` binds a borrow of part of a value that its pattern matches
+ * through a reference, with no `&` in the pattern to take the value itself.
+ * Inference may give such a binding the type of the part.
+ *
+ * A `for` binds what the iterator yields, which may be owned.
+ */
+private predicate boundThroughBorrow(IdentPat p) {
+  exists(Pat whole, Expr e | takesApart(whole, e) and whole = p.getParentNode*() |
+    borrowTyped(e) and
+    not whole = any(ForExpr f).getPat() and
+    not exists(RefPat r | r = p.getParentNode+() and whole = r.getParentNode*())
+  )
 }
 
 /** Holds if the `Option` that `p` binds holds a tuple with a scalar at `i`. */
@@ -183,23 +203,15 @@ private Expr wholeOf(Expr e) {
   result = wholeOf([e.(RefExpr).getExpr(), e.(DerefExpr).getExpr(), e.(ParenExpr).getExpr()])
 }
 
-/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
-private predicate payloadWipe(Pat p, Call wipe) {
+/**
+ * Holds if `wipe` erases `part`, the payload of the `Option` that `p` binds or
+ * a part of its tuple, which `whole` takes apart in place.
+ */
+private predicate payloadPartWipe(Pat p, TupleStructPat whole, IdentPat part, Call wipe) {
   inferredItem(p) instanceof OptionEnum and
-  exists(TupleStructPat whole, IdentPat part, Expr source |
+  exists(Expr source |
     takesApart(whole, source) and
-    // The payload itself, or one of its parts if each that is more than a
-    // scalar is erased as well.
-    (
-      part = whole.getField(0)
-      or
-      exists(TuplePat parts, int i | parts = whole.getField(0) and part = parts.getField(i) |
-        not parts.getAField() instanceof RestPat and
-        forall(int other | exists(parts.getField(other)) and other != i |
-          holdsScalarAt(p, other) or erasedWhole(_) = accessOf(parts.getField(other))
-        )
-      )
-    ) and
+    part = [whole.getField(0), whole.getField(0).(TuplePat).getAField()] and
     erasedWhole(wipe) = accessOf(part)
   |
     source.(RefExpr).isMut() and source.(RefExpr).getExpr() = accessOf(p)
@@ -211,13 +223,50 @@ private predicate payloadWipe(Pat p, Call wipe) {
   )
 }
 
-/** Holds if `wipe` erases the local `p` binds by hand. */
+/** Holds if `wipe` erases what the `Option` that `p` binds holds, in place. */
+private predicate payloadWipe(Pat p, Call wipe) {
+  exists(TupleStructPat whole, IdentPat part | payloadPartWipe(p, whole, part, wipe) |
+    // The payload itself, or one of its parts if each that is more than a
+    // scalar is erased on every path.
+    part = whole.getField(0)
+    or
+    exists(TuplePat parts | parts = whole.getField(0) |
+      not parts.getAField() instanceof RestPat and
+      forall(int i | exists(parts.getField(i)) |
+        holdsScalarAt(p, i) or erasedOnEveryPath(parts.getField(i))
+      )
+    )
+  )
+}
+
+/**
+ * Holds if `n` runs after `part` is bound and before any erase of it, on some
+ * path.
+ */
+private predicate partUnerasedAt(IdentPat part, CfgNode n) {
+  erasedWhole(_) = accessOf(part) and n = cfgOf(part)
+  or
+  exists(CfgNode prev | partUnerasedAt(part, prev) |
+    not erasedWhole(prev.getAstNode()) = accessOf(part) and n = prev.getASuccessor()
+  )
+}
+
+/** Holds if every path from where `part` is bound to the exit erases it. */
+private predicate erasedOnEveryPath(IdentPat part) {
+  erasedWhole(_) = accessOf(part) and
+  not exists(CfgNode n | partUnerasedAt(part, n) | not exists(n.getASuccessor()))
+}
+
+/**
+ * Holds if `wipe` erases the local `p` binds by hand, or a part of what its
+ * `Option` holds.
+ */
 private predicate wipeOf(IdentPat p, Expr wipe) {
   placeRoot(erasedBy(wipe)) = accessOf(p)
   or
   erasedByStep(p, wipe)
   or
-  payloadWipe(p, wipe)
+  payloadPartWipe(p, _, _, wipe)
 }
 
 /**
@@ -779,6 +828,7 @@ module Secret<SecretPolicySig P> {
     not p.isRef() and
     not p = any(Function f).getParamList().getAParam().getPat() and
     not derivedFunction(enclosingFunction(p)) and
+    not boundThroughBorrow(p) and
     localScope(enclosingFunction(p))
   }
 
@@ -810,6 +860,7 @@ module Secret<SecretPolicySig P> {
     not wipedLocal(p) and
     not payloadWipe(p, _) and
     not returnedLocal(p) and
+    not returnedToWiper(p) and
     not (handedToWiper(accessOf(p)) and not copyTyped(p))
   }
 
@@ -832,6 +883,17 @@ module Secret<SecretPolicySig P> {
         // A part that is `Copy` leaves the rest where it was.
         not part.isRef() and not copyTyped(part) and not scalarTyped(part)
       )
+    )
+  }
+
+  /**
+   * Holds if the callable binding the local `p` binds returns it in a type
+   * that erases it, bare or in a wrapper, as in `Some(Sealed(copy))`.
+   */
+  private predicate returnedToWiper(Pat p) {
+    exists(VariableAccess va, Expr built | va = accessOf(p) and va = builtPart(built) |
+      handedBack(p.getEnclosingCallable(), built) and
+      zeroizeSatisfied(constructedWith(va))
     )
   }
 

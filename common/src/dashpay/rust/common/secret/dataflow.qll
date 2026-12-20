@@ -126,13 +126,18 @@ predicate strayValueRow(string path) {
 
 /**
  * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
- * row names, or the result of a call to a function or an impl of a trait
- * function that a `secretValues` row names.
+ * row names, or the result of a call that a `secretValues` row names.
+ */
+private predicate modeledSecret(Expr e) { secretTyped(e) or secretValue(e) }
+
+/**
+ * Holds if `e` is a value of a type, or a borrow of one, that a `secretTypes`
+ * row names.
  *
  * The impls of a named type build its values from nothing secret, but what
  * they are handed is as secret as anywhere else. A derived erase only writes.
  */
-private predicate modeledSecret(Expr e) {
+private predicate secretTyped(Expr e) {
   exists(TypeItem t | t = borrowedItem(e) |
     isSecretType(t) and
     not derivedErase(enclosingFunction(e)) and
@@ -142,10 +147,14 @@ private predicate modeledSecret(Expr e) {
       handedIn(e)
     )
   )
-  or
-  exists(Function f, Function g |
-    f = e.(Call).getStaticTarget() and g = itemOf(any(SecretValuePath p))
-  |
+}
+
+/**
+ * Holds if `e` calls a function, or an impl of a trait function, that a
+ * `secretValues` row names.
+ */
+private predicate secretValue(Call e) {
+  exists(Function f, Function g | f = e.getStaticTarget() and g = itemOf(any(SecretValuePath p)) |
     f = g or f.implements(g)
   )
 }
@@ -171,16 +180,18 @@ module SecretFlow<SecretPolicySig P> {
   private module S = Secret<P>;
 
   /**
-   * Holds if the unit holding `f` defines a secret type, or has a variable
-   * outside test code that a `secretParameters` row names.
+   * Holds if the unit holding `f` defines a secret type, or holds a variable,
+   * a call or a value that a row says is secret.
+   *
+   * A crate that keeps its secrets in plain arrays declares no secret type.
    */
   private predicate holdsSecrets(File f) {
-    exists(TypeItem t | S::enforcedSecretType(t) and P::unitOf(fileOf(t)) = P::unitOf(f))
-    or
-    exists(Variable v |
-      namedSecret(v) and
-      not isTestCode(v.getPat()) and
-      P::unitOf(fileOf(v.getPat())) = P::unitOf(f)
+    exists(File g | P::unitOf(g) = P::unitOf(f) |
+      exists(TypeItem t | S::enforcedSecretType(t) and g = fileOf(t))
+      or
+      exists(Variable v | namedSecret(v) and not isTestCode(v.getPat()) and g = fileOf(v.getPat()))
+      or
+      exists(Expr e | modeledSecret(e) and g = fileOf(e))
     )
   }
 
@@ -252,15 +263,57 @@ module SecretFlow<SecretPolicySig P> {
   }
 
   /**
+   * Holds if `p` binds secret storage that a pattern takes out of a value, as
+   * `let Key(bytes) = key` or `let Named { bytes, .. } = named` do, or a part
+   * of it a tuple pattern within takes.
+   */
+  predicate secretBinding(IdentPat p) {
+    exists(Pat field, TypeRepr fr, TypeItem t |
+      boundField(field, fr) and
+      fr = writtenFieldType(t) and
+      S::secretType(t) and
+      P::declaredSecret(t) and
+      not t = itemOf(any(IgnoredType i)) and
+      not scalarRepr(fr) and
+      not isTestCode(p)
+    |
+      p = field
+      or
+      p = tuplePart(field) and not scalarTyped(p)
+    )
+  }
+
+  /** Gets a part of what `pat` binds that tuple patterns within it take. */
+  private Pat tuplePart(Pat pat) { result = [pat, tuplePart(pat)].(TuplePat).getAField() }
+
+  /** Holds if the pattern `field` takes the field written as `fr`. */
+  private predicate boundField(Pat field, TypeRepr fr) {
+    exists(TupleStructPat tp, int i | field = tp.getField(i) |
+      fr = tp.getTupleField(i).getTypeRepr()
+    )
+    or
+    exists(StructPat sp, StructPatField f |
+      f = sp.getStructPatFieldList().getAField() and field = f.getPat()
+    |
+      fr = sp.getStructField(f.getFieldName()).getTypeRepr()
+    )
+  }
+
+  /**
    * Holds if `e` converts secret material into a non-secret workspace type or a
    * scalar, which the type system declares public.
    */
-  predicate declassified(Expr e) {
-    scalarTyped(e)
-    or
+  predicate declassified(Expr e) { scalarTyped(e) or publicTyped(e) }
+
+  /**
+   * Holds if `e` is of a workspace type that neither holds a secret nor erases,
+   * or of a dependency type that an `ignoreTypes` row names.
+   */
+  private predicate publicTyped(Expr e) {
     exists(TypeItem t | t = inferredItem(e) |
       isWorkspaceFile(fileOf(t)) and
       not S::secretType(t) and
+      not isSecretType(t) and
       not wipesDirectly(t)
       or
       not isWorkspaceFile(fileOf(t)) and
@@ -272,7 +325,7 @@ module SecretFlow<SecretPolicySig P> {
   private TupleExpr builtTuple(Expr e) {
     result = e
     or
-    calledName(e) = ["Ok", "Some"] and
+    e.(TupleVariantExpr).getVariant() = [any(OptionEnum o).getSome(), any(ResultEnum r).getOk()] and
     result = builtTuple(e.(CallExpr).getArgList().getArg(0))
   }
 
@@ -367,9 +420,104 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Tracks secret storage into places that do not erase it. */
-  module SecretFlowConfig implements DataFlow::ConfigSig {
-    predicate isSource(DataFlow::Node n) { secretRead(n.asExpr()) or secretVariable(n.asExpr()) }
+  /** Holds if `c` is a field of a tuple, struct or variant, or an element. */
+  private predicate builtContent(DataFlow::ContentSet c) {
+    exists(DataFlow::Content k | k = c.getAReadContent() |
+      k instanceof DataFlow::FieldContent or k instanceof DataFlow::ElementContent
+    )
+  }
+
+  /**
+   * Holds if a secret in `a` is in `b` too: through a borrow, a `?`, a
+   * dereference, a view, a field or an opaque call. Taint tracking reads
+   * elements on its own.
+   */
+  predicate secretStep(DataFlow::Node a, DataFlow::Node b) {
+    b.asExpr().(RefExpr).getExpr() = a.asExpr()
+    or
+    // `?` hands on the value it unwraps, however the carrier was tainted.
+    b.asExpr().(TryExpr).getExpr() = a.asExpr()
+    or
+    // A dereference copies what the borrow points at, `*tweak`.
+    b.asExpr().(DerefExpr).getExpr() = a.asExpr()
+    or
+    // A view of or copy taken from a secret value is the value.
+    exists(MethodCallExpr mc |
+      mc.getReceiver() = a.asExpr() and
+      b.asExpr() = mc and
+      mc.getIdentifier().getText() =
+        [
+          "as_bytes", "as_ref", "as_mut", "as_slice", "as_array", "to_bytes", "into_bytes",
+          "to_vec", "clone", "expose_secret"
+        ]
+    )
+    or
+    // A field of a secret value is secret.
+    b.asExpr().(FieldExpr).getContainer() = a.asExpr()
+    or
+    // A dependency may write what it computes into a place it was lent,
+    // which holds it from the call on.
+    exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) |
+      b.asExpr() = call or
+      b.asExpr().getParentNode+() = call or
+      readAfterLending(call, b.asExpr())
+    )
+  }
+
+  /**
+   * Holds if `c` is a qualified call that inference cannot resolve.
+   *
+   * From a value as common as one in `Zeroizing`, it fans out through every
+   * impl of a trait, into code that never touches it.
+   */
+  private predicate unresolvedQualifiedCall(CallExpr c) {
+    not exists(c.(Call).getStaticTarget()) and
+    exists(pathQualifierName(calledPath(c)))
+  }
+
+  private newtype TSourceKind =
+    TStored() or
+    TDeclared()
+
+  /**
+   * The kind of a flow source: storage that a type or a row says is secret,
+   * or a value the code wraps in `Zeroizing`.
+   */
+  class SourceKind extends TSourceKind {
+    /** Gets a textual representation of this kind. */
+    string toString() {
+      this = TStored() and result = "stored"
+      or
+      this = TDeclared() and result = "declared"
+    }
+  }
+
+  /**
+   * Tracks secret storage, and what the code declares secret by wrapping it
+   * in `Zeroizing`, into places that do not erase it.
+   *
+   * A declared secret is not followed to the result of a qualified call that
+   * inference cannot resolve.
+   */
+  module SecretFlowConfig implements DataFlow::StateConfigSig {
+    class FlowState = SourceKind;
+
+    predicate isSource(DataFlow::Node n, FlowState kind) {
+      kind = TStored() and
+      (
+        secretRead(n.asExpr())
+        or
+        secretBinding(n.asPat())
+        or
+        secretVariable(n.asExpr())
+        or
+        modeledSecret(n.asExpr()) and flowScope(enclosingFunction(n.asExpr()))
+      )
+      or
+      kind = TDeclared() and zeroizingTyped(n.asExpr())
+    }
+
+    predicate isSink(DataFlow::Node n, FlowState kind) { none() }
 
     predicate isSink(DataFlow::Node n) {
       (
@@ -389,67 +537,17 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      b.asExpr().(RefExpr).getExpr() = a.asExpr()
-      or
-      // `?` hands on the value it unwraps, however the carrier was tainted.
-      b.asExpr().(TryExpr).getExpr() = a.asExpr()
-      or
-      // A dereference copies what the borrow points at, `*tweak`.
-      b.asExpr().(DerefExpr).getExpr() = a.asExpr()
-      or
-      // A view of or copy taken from a secret value is the value.
-      exists(MethodCallExpr mc |
-        mc.getReceiver() = a.asExpr() and
-        b.asExpr() = mc and
-        mc.getIdentifier().getText() =
-          [
-            "as_bytes", "as_ref", "as_mut", "as_slice", "as_array", "to_bytes", "into_bytes",
-            "to_vec", "clone", "expose_secret"
-          ]
-      )
-      or
-      // A field or an element of a secret value is secret.
-      b.asExpr().(FieldExpr).getContainer() = a.asExpr()
-      or
-      b.asExpr().(IndexExpr).getBase() = a.asExpr()
-      or
-      // A dependency may write what it computes into a place it was lent;
-      // every read of that local is treated as carrying it afterwards.
-      opaqueStep(a.asExpr(), b.asExpr())
+      secretStep(a, b) and not unresolvedQualifiedCall(b.asExpr())
     }
 
-    predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and exists(c)
-    }
-  }
-
-  /** Flow from secret storage to places that do not erase it. */
-  module Storage = TaintTracking::Global<SecretFlowConfig>;
-
-  /**
-   * Tracks what the code declares secret, by wrapping it in `Zeroizing`, into
-   * places that do not erase it.
-   *
-   * A qualified call that inference cannot resolve is not followed to its
-   * result. From a value this common it fans out through every impl of a trait,
-   * into code that never touches it.
-   */
-  module DeclaredSecretFlowConfig implements DataFlow::ConfigSig {
-    predicate isSource(DataFlow::Node n) { zeroizingTyped(n.asExpr()) }
-
-    predicate isSink(DataFlow::Node n) { SecretFlowConfig::isSink(n) }
-
-    predicate isBarrier(DataFlow::Node n) { SecretFlowConfig::isBarrier(n) }
-
-    predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b) and
-      not exists(CallExpr c |
-        c.(Call).getAnArgument() = a.asExpr() and
-        b.asExpr() = c and
-        not exists(c.(Call).getStaticTarget()) and
-        exists(pathQualifierName(calledPath(c)))
-      )
+    predicate isAdditionalFlowStep(DataFlow::Node a, FlowState ka, DataFlow::Node b, FlowState kb) {
+      ka = TStored() and
+      kb = TStored() and
+      secretStep(a, b) and
+      unresolvedQualifiedCall(b.asExpr())
       or
+      ka = TDeclared() and
+      kb = TDeclared() and
       exists(CallExpr c, Function f, int i |
         pathCallTarget(c, f) and
         a.asExpr() = c.getArgList().getArg(i) and
@@ -457,13 +555,14 @@ module SecretFlow<SecretPolicySig P> {
       )
     }
 
+    // A carrier holds the secret in its payload, which a sink still reads.
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      isSink(n) and exists(c)
+      isSink(n) and builtContent(c)
     }
   }
 
-  /** Flow from values declared secret to places that do not erase them. */
-  module Declared = DataFlow::Global<DeclaredSecretFlowConfig>;
+  /** Flow from secrets to places that do not erase them. */
+  module Storage = TaintTracking::GlobalWithState<SecretFlowConfig>;
 
   /**
    * Holds if `f` is a function a `constantTimeTargets` row names, a method of
@@ -609,15 +708,7 @@ module SecretFlow<SecretPolicySig P> {
       or
       enumerateIndex(n.asExpr())
       or
-      exists(TypeItem t | t = inferredItem(n.asExpr()) |
-        isWorkspaceFile(fileOf(t)) and
-        not S::secretType(t) and
-        not isSecretType(t) and
-        not wipesDirectly(t)
-        or
-        not isWorkspaceFile(fileOf(t)) and
-        t = itemOf(any(IgnoredType p))
-      ) and
+      publicTyped(n.asExpr()) and
       // A copy keeps what a row says of the value it copies, and a row that
       // names a function outranks the type it returns.
       makesValue(n.asExpr()) and
@@ -625,13 +716,9 @@ module SecretFlow<SecretPolicySig P> {
     }
 
     predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
-      SecretFlowConfig::isAdditionalFlowStep(a, b) and
+      secretStep(a, b) and
       // The flow follows a workspace method that a view is named after.
-      not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc)) and
-      // A buffer an opaque call writes holds the secret only after the call.
-      not exists(Call call | opaqueStepVia(call, a.asExpr(), b.asExpr()) and b.asExpr() != call |
-        not readAfterLending(call, b.asExpr())
-      )
+      not exists(MethodCallExpr mc | mc = b.asExpr() | not opaqueCall(mc))
       or
       // A method out of sight may compute its result from a secret receiver or
       // argument.
@@ -670,11 +757,12 @@ module SecretFlow<SecretPolicySig P> {
       a.asExpr() = [b.asExpr().(RangeExpr).getStart(), b.asExpr().(RangeExpr).getEnd()]
     }
 
-    // A constructor keeps a secret in a field, which a sink still reads, and
-    // so does a step out of sight that computes from the whole value.
+    // A constructor keeps a secret in a field, which a sink still reads. A
+    // step out of sight may compute from all a value holds, captures too.
     predicate allowImplicitRead(DataFlow::Node n, DataFlow::ContentSet c) {
-      (isSink(n) or readsWhole(n.asExpr())) and
-      exists(c)
+      isSink(n) and builtContent(c)
+      or
+      readsWhole(n.asExpr()) and exists(c)
     }
   }
 
@@ -783,10 +871,18 @@ module SecretFlow<SecretPolicySig P> {
     )
   }
 
-  /** Holds if `e` reads or borrows a local after `call` lends it. */
+  /**
+   * Holds if `e` reads or borrows a local after `call` lends it. A read in
+   * another callable, such as a closure, may run at any time.
+   */
   private predicate readAfterLending(Call call, VariableAccess e) {
     not e instanceof VariableWriteAccess and
-    afterLending(call, e.getVariable(), cfgNode(e))
+    (
+      afterLending(call, e.getVariable(), cfgNode(e))
+      or
+      lentTo(call, e.getVariable()) and
+      e.getEnclosingCallable() != call.getEnclosingCallable()
+    )
   }
 
   /**
@@ -842,23 +938,9 @@ module SecretFlow<SecretPolicySig P> {
     exists(DataFlow::Node sink | e = sink.asExpr() | Control::flowTo(sink))
   }
 
-  /**
-   * Holds if a value declared secret reaches `sink` from a source in the same
-   * directory, the module tree that owns it. Farther on, the trait calls it
-   * passes through carry it into code that never held it.
-   */
-  predicate declaredSecretReaches(DataFlow::Node sink) {
-    exists(DataFlow::Node src |
-      Declared::flow(src, sink) and
-      fileOf(src.asExpr()).getParentContainer() = fileOf(sink.asExpr()).getParentContainer()
-    )
-  }
-
-  /** Holds if secret material reaches the sink `e` by either flow. */
+  /** Holds if secret material reaches the sink `e`. */
   predicate secretReaches(Expr e) {
-    exists(DataFlow::Node sink | e = sink.asExpr() |
-      Storage::flowTo(sink) or declaredSecretReaches(sink)
-    )
+    exists(DataFlow::Node sink | e = sink.asExpr() | Storage::flowTo(sink))
   }
 
   /** Holds if secret material is returned by `e` as bare bytes. */
