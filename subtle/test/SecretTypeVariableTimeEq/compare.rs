@@ -1,7 +1,6 @@
 use core::cmp::Ordering;
 use core::ops::Add;
 use subtle::{ConstantTimeEq, ConstantTimeGreater, ConstantTimeLess};
-use lattice::CtEq as _;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 // Compares field by field and stops at the first mismatch.
@@ -114,28 +113,19 @@ impl PartialEq for Halves {
     }
 }
 
-mod lattice {
-    use subtle::Choice;
-
-    // A constant-time trait of another crate, under the name `ctutils` uses.
-    pub trait CtEq {
-        fn ct_eq(&self, other: &Self) -> Choice;
-    }
-}
-
 // Compares through a constant-time trait other than `subtle`'s.
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct Lattice([u8; 32]);
 
-impl lattice::CtEq for Lattice {
-    fn ct_eq(&self, other: &Self) -> subtle::Choice {
-        ConstantTimeEq::ct_eq(&self.0[..], &other.0[..])
+impl ctutils::CtEq for Lattice {
+    fn ct_eq(&self, other: &Self) -> ctutils::Choice {
+        ctutils::CtEq::ct_eq(&self.0, &other.0)
     }
 }
 
 impl PartialEq for Lattice {
     fn eq(&self, other: &Self) -> bool {
-        self.ct_eq(other).into()
+        ctutils::CtEq::ct_eq(self, other).into()
     }
 }
 

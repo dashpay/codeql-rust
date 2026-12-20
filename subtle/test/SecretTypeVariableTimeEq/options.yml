@@ -4,3 +4,4 @@ qltest_dependencies:
   - subtle = { version = "2.6" }
   - hybrid-array = { version = "0.4" }
   - crypto-bigint = { version = "0.7" }
+  - ctutils = { version = "0.4" }

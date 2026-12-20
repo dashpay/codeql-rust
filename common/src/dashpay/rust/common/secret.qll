@@ -321,9 +321,9 @@ module Secret<SecretPolicySig P> {
     or
     storageType(tr.getItem())
     or
-    holdsMoreThanScalars([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)])
+    holdsMoreThanScalars([carried(tr, _), wrappedRepr(tr)])
     or
-    not exists([carriedRepr(tr), borrowedRepr(tr), wrappedRepr(tr)]) and
+    not exists([carried(tr, _), wrappedRepr(tr)]) and
     not tr.getItem() instanceof ScalarItem and
     not holdsNothing(tr) and
     not isWorkspaceFile(fileOf(tr.getItem()))
@@ -522,7 +522,7 @@ module Secret<SecretPolicySig P> {
       or
       wipesSelf(t)
       or
-      implementsTrait(t, "Drop")
+      implementsTraitNamed(t, ["zeroize::ZeroizeOnDrop", "core::ops::drop::Drop"])
       or
       holdsWiper(t)
       or
@@ -558,7 +558,7 @@ module Secret<SecretPolicySig P> {
       )
       or
       (holdsElements(tr) or printsArguments(tr.getItem())) and
-      (mayPrint([carriedRepr(tr), borrowedRepr(tr)]) or missesArgument(tr))
+      (mayPrint(carried(tr, _)) or missesArgument(tr))
       or
       exists(TypeItem i | i = tr.getItem() |
         isWorkspaceFile(fileOf(i)) and
@@ -619,9 +619,9 @@ module Secret<SecretPolicySig P> {
 
   /** Holds if `fmt`, the `Debug` of `i`, uses `self` only to name fields. */
   private predicate namesFieldsOnly(TypeItem i, Function fmt) {
-    fmt = methodOf(i, "Debug", "fmt") and
-    count(methodOf(i, "Debug", "fmt")) = 1 and
-    not hasDerivedImpl(i, "Debug") and
+    fmt = methodOf(i, "core::fmt::Debug", "fmt") and
+    count(methodOf(i, "core::fmt::Debug", "fmt")) = 1 and
+    not hasDerivedImpl(i, "core::fmt::Debug") and
     forall(VariableAccess self |
       self.getVariable().getSelfParam() = fmt.getSelfParam() and enclosingFunction(self) = fmt
     |
@@ -640,8 +640,8 @@ module Secret<SecretPolicySig P> {
    * would redact, as when it calls a getter or lends them to a helper.
    */
   private predicate reachesPastFields(TypeItem i) {
-    exists(methodOf(i, "Debug", "fmt")) and
-    not hasDerivedImpl(i, "Debug") and
+    exists(methodOf(i, "core::fmt::Debug", "fmt")) and
+    not hasDerivedImpl(i, "core::fmt::Debug") and
     not namesFieldsOnly(i, _) and
     exists(FieldTypeRepr tr | tr = fieldTypeRepr(i) |
       not holdsNothing(tr) and not tr.getItem() instanceof ScalarItem
@@ -670,7 +670,7 @@ module Secret<SecretPolicySig P> {
     or
     isBareEnum(tr.getItem())
     or
-    printsScalar([carriedRepr(tr), borrowedRepr(tr)])
+    printsScalar(carried(tr, _))
     or
     exists(TypeItem i | i = tr.getItem() and isWorkspaceFile(fileOf(i)) |
       debugReads(i, any(FieldTypeRepr read | printsScalar(read)))
@@ -686,13 +686,13 @@ module Secret<SecretPolicySig P> {
   predicate unredactedSecret(TypeItem t, string cause) {
     comparedSecret(t) and
     (
-      hasDerivedImpl(t, "Debug") and
+      derivesTrait(t, "core::fmt::Debug") and
       (mayPrint(fieldTypeRepr(t)) or printsOnlyScalars(t) or isBareEnum(t)) and
       cause = "derives Debug"
       or
-      hasDerivedImpl(t, "Display") and cause = "derives Display"
+      derivesTrait(t, "core::fmt::Display") and cause = "derives Display"
       or
-      not implementsTrait(t, "Debug") and cause = "has no manual Debug"
+      not surelyHasTrait(t, "core::fmt::Debug") and cause = "has no manual Debug"
     )
   }
 
@@ -712,7 +712,7 @@ module Secret<SecretPolicySig P> {
   /** Holds if `t` can be compared in a time that depends on its contents. */
   predicate variableTimeSecretEq(TypeItem t) {
     comparedSecret(t) and
-    implementsTrait(t, "PartialEq") and
+    hasTrait(t, "core::cmp::PartialEq") and
     mayCompareInVariableTime(t)
   }
 
@@ -726,9 +726,9 @@ module Secret<SecretPolicySig P> {
    * Holds if `f`, a method of a secret type, answers a yes/no question about its
    * own bytes in variable time, using `how`.
    *
-   * `PartialEq` has its own rule, so `eq` is skipped. This covers predicates
-   * beside it, such as an `is_null` that returns at the first non-zero byte and
-   * so leaks the length of the leading run of zeroes.
+   * The `eq` of `PartialEq` has its own rule. This covers predicates beside it,
+   * such as an `is_null` that returns at the first non-zero byte and so leaks
+   * the length of the leading run of zeroes.
    */
   predicate variableTimeSecretTest(Function f, string how) {
     exists(TypeItem t, Impl i |
@@ -736,7 +736,7 @@ module Secret<SecretPolicySig P> {
       i.getSelf() = t and
       f = implItem(i) and
       not isTestCode(f) and
-      not nameOf(f) = "eq" and
+      not f = methodOf(t, "core::cmp::PartialEq", "eq") and
       namedTypeItem(f.getRetType().getTypeRepr()) instanceof Builtins::Bool and
       (
         stopsEarly(f, how)

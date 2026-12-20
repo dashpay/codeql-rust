@@ -172,9 +172,15 @@ private Expr lentBy(Expr e) {
   result = lentBy(e.(MethodCallExpr).getReceiver())
 }
 
-/** Holds if `t` declares that it erases, through `Zeroize` or `ZeroizeOnDrop`. */
+/**
+ * Holds if `t` declares that it erases, through `Zeroize` or `ZeroizeOnDrop`,
+ * or a trait of either name.
+ */
 predicate declaresErase(TypeItem t) {
-  isWorkspaceFile(fileOf(t)) and hasTrait(t, ["Zeroize", "ZeroizeOnDrop"])
+  exists(string trait | trait = ["zeroize::Zeroize", "zeroize::ZeroizeOnDrop"] |
+    isWorkspaceFile(fileOf(t)) and
+    (hasTrait(t, trait) or implementsTraitNamed(t, trait))
+  )
 }
 
 /**
@@ -184,9 +190,10 @@ predicate declaresErase(TypeItem t) {
  * impl proves nothing either, so its body must erase something `self` holds.
  */
 predicate wipesSelf(TypeItem t) {
-  isWorkspaceFile(fileOf(t)) and hasTrait(t, "ZeroizeOnDrop")
+  isWorkspaceFile(fileOf(t)) and
+  (implementsTrait(t, "zeroize::ZeroizeOnDrop") or surelyDerives(t, "ZeroizeOnDrop"))
   or
-  exists(Function d | d = methodOf(t, "Drop", "drop") |
+  exists(Function d | d = methodOf(t, "core::ops::drop::Drop", "drop") |
     isWorkspaceFile(fileOf(d)) and erasesOwn(d)
     or
     dropErasesWhole(t, d)

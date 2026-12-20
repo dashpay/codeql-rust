@@ -10,7 +10,7 @@ import dashpay.rust.common.ast
 import rust
 
 /** Gets the path from an impl block's trait reference. */
-private Path implTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).getPath() }
+private Path writtenTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).getPath() }
 
 /**
  * Gets the trait name from an impl block's trait reference.
@@ -23,8 +23,14 @@ string implTraitName(Impl i) {
   result = nameOf(i.getTrait())
   or
   not exists(i.getTrait()) and
-  result = pathName(implTraitPath(i))
+  result = pathName(writtenTraitPath(i))
 }
+
+/**
+ * Gets the canonical path of the trait `i` implements, such as
+ * `core::fmt::Debug`. A trait that does not resolve has none.
+ */
+string implTraitPath(Impl i) { result = implTrait(i).getCanonicalPath() }
 
 /** Gets the type name from an impl block's self type. */
 string implSelfName(Impl i) { result = pathName(i.getSelfTy().(PathTypeRepr).getPath()) }
@@ -35,14 +41,14 @@ AssocItem implItem(Impl i) { result = i.getAssocItemList().getAnAssocItem() }
 /** Gets a method defined in `i`'s associated item list. */
 private Function implMethod(Impl i) { result = implItem(i) }
 
-/** Gets the method `name` that `t`'s impl of `trait` defines. */
+/** Gets an impl for `t` of the trait at the canonical path `trait`. */
+private Impl traitImpl(TypeItem t, string trait) {
+  result.getSelf() = t and implTraitPath(result) = trait
+}
+
+/** Gets the method `name` that `t`'s impl of the trait `trait` defines. */
 Function methodOf(TypeItem t, string trait, string name) {
-  exists(Impl i |
-    i.getSelf() = t and
-    implTraitName(i) = trait and
-    result = implMethod(i) and
-    nameOf(result) = name
-  )
+  result = implMethod(traitImpl(t, trait)) and nameOf(result) = name
 }
 
 /**
@@ -63,23 +69,24 @@ predicate exposedFunction(Function f) {
   )
 }
 
-/** Holds if `t` has a derived impl for `traitName`. */
-predicate hasDerivedImpl(TypeItem t, string traitName) {
-  exists(MacroItems expansion, Impl i |
-    expansion = t.getADeriveMacroExpansion() and
-    i = expansion.getItem(_) and
-    implTraitName(i) = traitName
-  )
+/** Holds if `t` has a derived impl of the trait `trait`. */
+predicate hasDerivedImpl(TypeItem t, string trait) {
+  traitImpl(t, trait) = t.getADeriveMacroExpansion().getItem(_)
 }
 
 /**
- * Holds if `t` implements `traitName`.
+ * Holds if `t` implements the trait at the canonical path `trait`.
  *
- * Resolves the impl's self type rather than matching it by name and enclosing
- * scope, so generic impls (`impl<S: Marker> Zeroize for Bag<S>`), impls written
- * in another module, and `macro_rules!`-generated impls are all covered without
- * enumerating where they may appear.
+ * A trait of the same name elsewhere is not it. The self type is resolved, so
+ * generic impls, impls in another module and impls a macro writes all count.
  */
-predicate implementsTrait(TypeItem t, string traitName) {
-  exists(Impl i | i.getSelf() = t and implTraitName(i) = traitName)
+predicate implementsTrait(TypeItem t, string trait) { exists(traitImpl(t, trait)) }
+
+/**
+ * Holds if `t` implements a trait with the last name of `trait`, resolved or
+ * not. A name may add a type to a rule, never clear one.
+ */
+bindingset[trait]
+predicate implementsTraitNamed(TypeItem t, string trait) {
+  exists(Impl i | i.getSelf() = t | implTraitName(i) = trait.regexpCapture("(.*::)?(\\w+)", 2))
 }

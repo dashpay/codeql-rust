@@ -49,8 +49,17 @@ _pack-publish dir:
     codeql pack publish --threads=0 {{ dir }}
 
 # Run the query tests
-test: init _test-install
+test: init _test-install test-srclines
     codeql test run --threads=0 {{ test_dirs }}
+
+# Check that the tests' `sourceLineContent` rows are as the generator writes them
+[unix]
+test-srclines:
+    python3 contrib/check_srclines.py {{ test_dirs }}
+
+[windows]
+test-srclines:
+    python contrib/check_srclines.py {{ test_dirs }}
 
 # Each test is a pack of its own, resolving its dependencies through a lock
 [unix]

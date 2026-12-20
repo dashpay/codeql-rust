@@ -12,6 +12,7 @@ import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
 private import codeql.rust.frameworks.stdlib.Stdlib
+private import codeql.rust.internal.PathResolution
 
 /**
  * Gets the place `e` projects from.
@@ -164,15 +165,12 @@ predicate callsOn(Pat p, string method) { callOn(p).getIdentifier().getText() = 
  * Gets a type built with `va` as a field, as in `Self(va)`, `Name(va)` or
  * `Name { field: va }`.
  *
- * The type is what inference gives the constructor call, so a type of the same
- * name elsewhere is not mistaken for it.
+ * The constructor is resolved, so a function named like the type is not taken
+ * for it.
  */
 TypeItem constructedWith(VariableAccess va) {
   exists(CallExpr c | va = c.getArgList().getAnArg() and result = inferredItem(c) |
-    calledName(c) = "Self" and
-    result = any(Impl i | c.getEnclosingCallable() = implItem(i)).getSelf()
-    or
-    calledName(c) = nameOf(result) and isWorkspaceFile(fileOf(result))
+    resolvePath(calledPath(c)) = result and isWorkspaceFile(fileOf(result))
   )
   or
   exists(StructExpr se |

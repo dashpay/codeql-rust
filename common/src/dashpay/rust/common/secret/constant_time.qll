@@ -13,6 +13,7 @@ import dashpay.rust.common.secret.subtle
 import dashpay.rust.common.traits
 import dashpay.rust.common.types
 import rust
+private import codeql.rust.frameworks.stdlib.Builtins as Builtins
 private import codeql.rust.frameworks.stdlib.Stdlib
 private import codeql.rust.internal.PathResolution
 private import codeql.rust.internal.typeinference.Type as T
@@ -88,19 +89,20 @@ private predicate callsCtEq(Expr e) { callsCt(e, "ct_eq", ["ConstantTimeEq", "Ct
  * define them, as a method or by its path.
  *
  * Inference leaves many of these unresolved, and then nothing in the workspace
- * may share the name.
+ * may share the name but an impl of those traits.
  */
 bindingset[name, traits]
 private predicate callsCt(Expr e, string name, string traits) {
-  exists(Call c, string either |
-    c = plain(e) and callName(c) = name and either = traits.replaceAll(",", "|")
+  exists(Call c, string trait |
+    c = plain(e) and
+    callName(c) = name and
+    trait = "(subtle|ctutils)::(\\w+::)*(" + traits.replaceAll(",", "|") + ")"
   |
     if exists(c.getStaticTarget())
-    then c.getStaticTarget().getCanonicalPath().regexpMatch(".*\\b(" + either + ")>?::" + name)
+    then c.getStaticTarget().getCanonicalPath().regexpMatch("(.*[<\\s])?" + trait + ">?::" + name)
     else
       not exists(Function own | isWorkspaceFile(fileOf(own)) and nameOf(own) = name |
-        not own = implItem(any(Impl i | implTraitName(i).regexpMatch(either))) and
-        not own = any(Trait t | nameOf(t).regexpMatch(either)).getAssocItemList().getAnAssocItem()
+        not own = implItem(any(Impl i | implTraitPath(i).regexpMatch(trait)))
       )
   )
 }
@@ -444,32 +446,50 @@ private FieldTypeRepr typeIn(FieldList fields) {
   not holdsNothing(result)
 }
 
-/** Holds if `i` is a carrier whose `eq` is that of the one value it carries. */
+/**
+ * Holds if `i` is a carrier whose `eq` is that of the one value it carries. A
+ * reference is, unlike a pointer, which compares as its address.
+ */
 private predicate carriesOne(TypeItem i) {
+  i instanceof Builtins::RefSharedType or
+  i instanceof Builtins::RefMutType or
   i instanceof OptionEnum or
   i instanceof ZeroizingStruct or
   i.(Addressable).getCanonicalPath() = "alloc::boxed::Box"
 }
 
 /**
- * Holds if comparing a field written as `tr` may stop part way through it.
+ * Holds if comparing a field written as `tr` may stop part way through it, or
+ * ordering it where `ordering` is true.
  *
  * A type that does not resolve, as one that a macro writes, may be anything.
+ * Nothing vouches for the order of a dependency's type.
  */
-private predicate mayStopIn(FieldTypeRepr tr) {
+private predicate mayStopIn(FieldTypeRepr tr, boolean ordering) {
+  ordering = [false, true] and
   not exists(tr.getItem())
   or
   exists(TypeItem i | i = tr.getItem() and not i instanceof ScalarItem |
     if carriesOne(i)
     then
-      exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c) | mayStopIn(c))
+      exists(FieldTypeRepr c | c = carried(tr, _) and not holdsNothing(c) | mayStopIn(c, ordering))
       or
-      not exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c))
+      ordering = [false, true] and
+      not exists(FieldTypeRepr c | c = carried(tr, _) and not holdsNothing(c))
     else (
-      isWorkspaceFile(fileOf(i)) and mayCompareInVariableTime(i)
+      isWorkspaceFile(fileOf(i)) and
+      (
+        ordering = false and mayCompareInVariableTime(i)
+        or
+        ordering = true and mayOrderInVariableTime(i)
+      )
       or
       not isWorkspaceFile(fileOf(i)) and
-      not i = itemOf(any(ConstantTimeType p))
+      (
+        ordering = true
+        or
+        ordering = false and not i = itemOf(any(ConstantTimeType p))
+      )
     )
   )
 }
@@ -492,7 +512,7 @@ private predicate standardDerive(TypeItem t, Function eq) {
     i = t.getADeriveMacroExpansion().getItem(_) and
     i.getSelf() = t and
     eq = implItem(i) and
-    eq = methodOf(t, "PartialEq", "eq")
+    eq = methodOf(t, "core::cmp::PartialEq", "eq")
   ) and
   exists(TupleExpr pair |
     pair = eq.getFunctionBody().getStmtList().getTailExpr().(MatchExpr).getScrutinee() and
@@ -512,7 +532,7 @@ private predicate standardDerive(TypeItem t, Function eq) {
 /** Holds if another type has an `eq` of its own that takes a `t`. */
 private predicate comparesFromOutside(TypeItem t) {
   exists(Impl i, TypeMention compared |
-    implTraitName(i) = "PartialEq" and
+    implTraitPath(i) = "core::cmp::PartialEq" and
     isWorkspaceFile(fileOf(i)) and
     compared = i.getTraitTy() and
     compared.getTypeAt(_).(T::DataType).getTypeItem() = t and
@@ -528,19 +548,19 @@ private predicate comparesFromOutside(TypeItem t) {
  * only when the last was equal.
  */
 predicate mayCompareInVariableTime(TypeItem t) {
-  not decidesByCtEq(methodOf(t, "PartialEq", "eq")) and
+  not decidesByCtEq(methodOf(t, "core::cmp::PartialEq", "eq")) and
   (
-    not implementsTrait(t, "PartialEq")
+    not implementsTrait(t, "core::cmp::PartialEq")
     or
-    count(methodOf(t, "PartialEq", "eq")) != 1
+    count(methodOf(t, "core::cmp::PartialEq", "eq")) != 1
     or
-    exists(methodOf(t, "PartialEq", "ne"))
+    exists(methodOf(t, "core::cmp::PartialEq", "ne"))
     or
     comparesFromOutside(t)
     or
     underCfg(t)
     or
-    exists(Function eq | eq = methodOf(t, "PartialEq", "eq") |
+    exists(Function eq | eq = methodOf(t, "core::cmp::PartialEq", "eq") |
       not standardDerive(t, eq) and
       (not looksAtAll(eq) or namesSlice(eq))
       or
@@ -551,7 +571,7 @@ predicate mayCompareInVariableTime(TypeItem t) {
         // A type that holds itself compares one link after another.
         partOf+(t) = t
         or
-        mayStopIn(typeIn(fieldsOf(t)))
+        mayStopIn(typeIn(fieldsOf(t)), false)
         or
         count(typeIn(fieldsOf(t))) >
           count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
@@ -564,11 +584,14 @@ predicate mayCompareInVariableTime(TypeItem t) {
  * Holds if ordering two values of `t` may take a time that depends on them.
  *
  * A derived order is cleared only over one field that orders in constant time.
- * One written by hand must use `subtle` and never branch.
+ * One written by hand must use `subtle` and never branch. One that is not seen,
+ * as a `cfg_attr` derives it, may be either.
  */
 predicate mayOrderInVariableTime(TypeItem t) {
   exists(Function f |
-    f = methodOf(t, ["PartialOrd", "Ord"], ["partial_cmp", "cmp", "lt", "le", "gt", "ge"])
+    f =
+      methodOf(t, ["core::cmp::PartialOrd", "core::cmp::Ord"],
+        ["partial_cmp", "cmp", "lt", "le", "gt", "ge"])
   |
     derivedIn(t, f) and
     (
@@ -576,7 +599,7 @@ predicate mayOrderInVariableTime(TypeItem t) {
       or
       partOf+(t) = t
       or
-      mayOrderIn(typeIn(fieldsOf(t)))
+      mayStopIn(typeIn(fieldsOf(t)), true)
       or
       count(typeIn(fieldsOf(t))) >
         count(FieldList fields | exists(typeIn(fields)) and fields = fieldsOf(t))
@@ -587,34 +610,15 @@ predicate mayOrderInVariableTime(TypeItem t) {
     not handsToCmp(t, f)
   )
   or
-  underCfg(t) and implementsTrait(t, ["PartialOrd", "Ord"])
+  exists(string trait | trait = ["core::cmp::PartialOrd", "core::cmp::Ord"] |
+    hasTrait(t, trait) and
+    (underCfg(t) or not implementsTrait(t, trait))
+  )
 }
 
 /** Holds if `f` is of an impl that a derive of `t` writes. */
 private predicate derivedIn(TypeItem t, Function f) {
   f = implItem(t.getADeriveMacroExpansion().getItem(_).(Impl))
-}
-
-/**
- * Holds if ordering a field written as `tr` may stop part way through it.
- *
- * Nothing vouches for the order of a dependency's type.
- */
-private predicate mayOrderIn(FieldTypeRepr tr) {
-  not exists(tr.getItem())
-  or
-  exists(TypeItem i | i = tr.getItem() and not i instanceof ScalarItem |
-    if carriesOne(i)
-    then
-      exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c) | mayOrderIn(c))
-      or
-      not exists(FieldTypeRepr c | c = carriedRepr(tr) and not holdsNothing(c))
-    else (
-      isWorkspaceFile(fileOf(i)) and mayOrderInVariableTime(i)
-      or
-      not isWorkspaceFile(fileOf(i))
-    )
-  )
 }
 
 /**
@@ -630,7 +634,7 @@ private predicate handsToCmp(TypeItem t, Function f) {
     cmp = plain(some.getArgList().getArg(0)) and
     cmp.getIdentifier().getText() = "cmp" and
     cmp.getReceiver().(VariableAccess).getVariable().getSelfParam() = f.getSelfParam() and
-    cmp.getStaticTarget() = methodOf(t, "Ord", "cmp") and
+    cmp.getStaticTarget() = methodOf(t, "core::cmp::Ord", "cmp") and
     not derivedIn(t, cmp.getStaticTarget()) and
     ordersByCtCompare(cmp.getStaticTarget())
   )
