@@ -1,8 +1,8 @@
-name: testing/subtle-secret-test-stops-early
+name: testing/zeroize-secret-flows-untyped
 extractor: rust
 tests: .
 dataExtensions:
   - "*.model.yml"
 dependencies:
-  dashpay/codeql-rust-subtle: "*"
+  dashpay/codeql-rust-zeroize: "*"
   dashpay/codeql-rust-common: "*"

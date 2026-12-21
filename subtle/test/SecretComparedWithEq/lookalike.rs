@@ -12,6 +12,6 @@ pub struct Unequal([u8; 32]);
 
 impl PartialEq for Unequal {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    } // $ Alert
+        self.0 == other.0 // $ Alert
+    }
 }

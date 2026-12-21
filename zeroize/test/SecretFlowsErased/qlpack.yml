@@ -1,4 +1,4 @@
-name: testing/zeroize-wiping-function-returns-bare-bytes
+name: testing/zeroize-secret-flows-erased
 extractor: rust
 tests: .
 dataExtensions:

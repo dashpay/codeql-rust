@@ -19,7 +19,7 @@ private Path writtenTraitPath(Impl i) { result = i.getTraitTy().(PathTypeRepr).g
  * still reports the trait's own name, falling back to the written path when
  * the trait lives in a crate the extractor did not resolve.
  */
-string implTraitName(Impl i) {
+private string implTraitName(Impl i) {
   result = nameOf(i.getTrait())
   or
   not exists(i.getTrait()) and
@@ -35,9 +35,6 @@ string implTraitPath(Impl i) { result = implTrait(i).getCanonicalPath() }
 /** Gets an item declared in `i`'s associated item list. */
 AssocItem implItem(Impl i) { result = i.getAssocItemList().getAnAssocItem() }
 
-/** Gets a method defined in `i`'s associated item list. */
-private Function implMethod(Impl i) { result = implItem(i) }
-
 /** Gets an impl for `t` of the trait at the canonical path `trait`. */
 private Impl traitImpl(TypeItem t, string trait) {
   result.getSelf() = t and implTraitPath(result) = trait
@@ -45,7 +42,7 @@ private Impl traitImpl(TypeItem t, string trait) {
 
 /** Gets the method `name` that `t`'s impl of the trait `trait` defines. */
 Function methodOf(TypeItem t, string trait, string name) {
-  result = implMethod(traitImpl(t, trait)) and nameOf(result) = name
+  result = implItem(traitImpl(t, trait)) and nameOf(result) = name
 }
 
 /**
@@ -57,7 +54,7 @@ Function methodOf(TypeItem t, string trait, string name) {
 predicate exposedFunction(Function f) {
   isBarePublic(f.getVisibility())
   or
-  exists(Impl i | f = implMethod(i) and exists(i.getTraitTy()) |
+  exists(Impl i | f = implItem(i) and exists(i.getTraitTy()) |
     not exists(implTrait(i))
     or
     exists(Trait t | t = implTrait(i) |

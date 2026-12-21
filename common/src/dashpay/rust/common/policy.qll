@@ -221,7 +221,7 @@ private string cfgAttrDerive(Attr a) {
 }
 
 /** Holds if a `cfg_attr` of `t` derives a trait named `name`. */
-predicate hasDerive(TypeItem t, string name) { name = cfgAttrDerive(t.getAnAttr()) }
+private predicate hasDerive(TypeItem t, string name) { name = cfgAttrDerive(t.getAnAttr()) }
 
 /** Gets the last segment of the path `path`, such as `Debug`. */
 bindingset[path]
@@ -260,7 +260,7 @@ predicate derivesTrait(TypeItem t, string trait) {
  * Holds if the type at `path` holds secret material. CodeQL cannot tell which
  * types do. Rows live in `defaults.model.yml`.
  */
-extensible predicate secretTypes(string path);
+extensible private predicate secretTypes(string path);
 
 /** A type path a `secretTypes` row names. */
 private class SecretTypePath extends TypePath {

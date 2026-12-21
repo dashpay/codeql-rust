@@ -51,6 +51,73 @@ pub mod sealed {
     pub fn open(sk: &[u8]) -> u8 {
         if sk[0] & 1 == 1 { 1 } else { 0 } // $ Alert
     }
+
+    // Branches on a scratch buffer it erases by hand, which marks it secret.
+    pub fn erased(seed: &[u8; 32]) -> u8 {
+        let mut scratch = *seed;
+        let bit = scratch[0] & 1;
+        unsafe { core::ptr::write_volatile(&mut scratch, [0u8; 32]) };
+        if bit == 1 { 1 } else { 0 } // $ Alert
+    }
+
+    // Branches on a copy it does not erase, which nothing marks secret.
+    pub fn copied(seed: &[u8; 32]) -> u8 {
+        let copy = *seed;
+        if copy[0] & 1 == 1 { 1 } else { 0 }
+    }
+
+    // Indexes by the payload of an `Option` it erases in place.
+    pub fn erased_payload(seed: &[u8; 32], table: &[u8; 32]) -> u8 {
+        let mut held = Some(*seed);
+        let first = held.unwrap()[0];
+        if let Some(bytes) = held.as_mut() {
+            unsafe { core::ptr::write_volatile(&mut *bytes, [0u8; 32]) };
+        }
+        table[first as usize & 31] // $ Alert
+    }
+
+    // Indexes by the payload of an `Option` it does not erase.
+    pub fn kept_payload(seed: &[u8; 32], table: &[u8; 32]) -> u8 {
+        let held = Some(*seed);
+        let first = held.unwrap()[0];
+        table[first as usize & 31]
+    }
+
+    pub struct Pad {
+        state: [u8; 32],
+        held: Option<[u8; 32]>,
+    }
+
+    impl Pad {
+        // Branches on a field of `self` it erases by hand.
+        pub fn erased_field(&mut self) -> u8 {
+            let bit = self.state[0] & 1;
+            unsafe { core::ptr::write_volatile(&mut self.state, [0u8; 32]) };
+            if bit == 1 { 1 } else { 0 } // $ Alert
+        }
+
+        // Branches on a field of `self` it does not erase.
+        pub fn kept_field(&mut self) -> u8 {
+            let bit = self.state[0] & 1;
+            if bit == 1 { 1 } else { 0 }
+        }
+
+        // Branches on a field of `self` it erases through a borrow of it.
+        pub fn erased_alias(&mut self) -> u8 {
+            let bit = self.state[0] & 1;
+            let b = &mut self.state;
+            unsafe { core::ptr::write_volatile(&mut *b, [0u8; 32]) };
+            if bit == 1 { 1 } else { 0 } // $ Alert
+        }
+
+        // Branches on a payload it erases through a local holding its loan.
+        pub fn erased_lent(&mut self) -> u8 {
+            let bit = self.held.unwrap()[0] & 1;
+            let b = self.held.as_mut().unwrap();
+            unsafe { core::ptr::write_volatile(&mut *b, [0u8; 32]) };
+            if bit == 1 { 1 } else { 0 } // $ Alert
+        }
+    }
 }
 
 // A module beside it is not.

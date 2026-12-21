@@ -51,10 +51,16 @@ predicate growableSecret(TypeItem t) {
 predicate unsoundFlatWipe(CallExpr c) {
   isWorkspaceFile(fileOf(c)) and
   not isTestCode(c) and
-  calledName(c) = "zeroize_flat_type" and
-  not (
-    c.getEnclosingCallable() =
-      methodOf(any(Struct s | plainDataStruct(s)), "core::ops::drop::Drop", "drop") and
-    c.getArgList().getArg(0).toString() = "self"
+  (
+    c.(Call).getStaticTarget().getCanonicalPath() = "zeroize::zeroize_flat_type"
+    or
+    // Left unresolved, the name keeps it reported.
+    not exists(c.(Call).getStaticTarget()) and calledName(c) = "zeroize_flat_type"
+  ) and
+  not exists(Function drop |
+    drop = methodOf(any(Struct s | plainDataStruct(s)), "core::ops::drop::Drop", "drop")
+  |
+    c.getEnclosingCallable() = drop and
+    c.getArgList().getArg(0).(VariableAccess).getVariable().getSelfParam() = drop.getSelfParam()
   )
 }

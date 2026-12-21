@@ -26,7 +26,7 @@ private import codeql.rust.internal.typeinference.TypeMention
  * The extractor leaves dependency bodies out. Rows live in
  * `defaults.model.yml`.
  */
-extensible predicate constantTimeTypes(string path);
+extensible private predicate constantTimeTypes(string path);
 
 /** A path a `constantTimeTypes` row names. */
 private class ConstantTimeType extends TypePath {

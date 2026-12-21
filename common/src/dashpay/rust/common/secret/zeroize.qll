@@ -57,15 +57,6 @@ Expr erasedBy(Call c) {
   result = calledOn(c)
 }
 
-/**
- * Holds if `f` erases something in its own body.
- *
- * A closure may never run, so an erase in one does not count.
- */
-predicate erasesSomething(Function f) {
-  any(Call c | exists(erasedBy(c))).getEnclosingCallable() = f
-}
-
 /** Holds if the method `d` erases, in its own body, something `self` holds. */
 private predicate erasesOwn(Function d) {
   exists(Call c | c.getEnclosingCallable() = d | heldBySelf(erasedBy(c), d))
@@ -209,7 +200,7 @@ predicate wipesSelf(TypeItem t) {
  * `Drop` and declares no marker needs a row. Rows live in
  * `defaults.model.yml`.
  */
-extensible predicate erasingTypes(string path);
+extensible private predicate erasingTypes(string path);
 
 /** A path an `erasingTypes` row names. */
 private class ErasingType extends TypePath {
@@ -223,7 +214,7 @@ private class ErasingType extends TypePath {
  * `Zeroize` and `Drop`, or a row names it. An impl that asks the same of a
  * parameter, as `Option` does, promises nothing.
  */
-predicate externalWiper(TypeItem t) {
+private predicate externalWiper(TypeItem t) {
   t = itemOf(any(ErasingType p))
   or
   not isWorkspaceFile(fileOf(t)) and
@@ -259,7 +250,7 @@ private Trait boundTrait(TypeBound b) {
  * It erases nothing on drop, and a secret in it is the holder's to erase. A
  * type that derefs to a slice needs no row. Rows live in `defaults.model.yml`.
  */
-extensible predicate storageTypes(string path);
+extensible private predicate storageTypes(string path);
 
 /** A path a `storageTypes` row names. */
 private class StorageType extends TypePath {
@@ -302,22 +293,13 @@ predicate zeroizingNew(Path p) {
   pathQualifierName(p) = "Zeroizing"
 }
 
-/** Holds if `f` stages secret material through a wiping wrapper. */
-predicate wipesInBody(Function f) {
-  erasesSomething(f)
-  or
-  exists(IdentPat p | erasedByStep(p, _) and not scalarTyped(p) and enclosingFunction(p) = f)
-  or
-  exists(PathExpr pe | pe.getEnclosingCallable() = f and zeroizingNew(pe.getPath()))
-}
-
 /**
  * Holds if calling the method at `path` on a value erases it.
  *
  * This covers erases that are not named `zeroize`. Rows live in
  * `defaults.model.yml`.
  */
-extensible predicate allowEraseMethods(string path);
+extensible private predicate allowEraseMethods(string path);
 
 /** A path an `allowEraseMethods` row names. */
 private class EraseMethod extends FunctionPath {
@@ -344,6 +326,12 @@ predicate wipedLocal(Pat p) {
   or
   erasedByStep(p, _)
 }
+
+/**
+ * Holds if `p` binds a local, more than a scalar, that the code erases by
+ * hand, which declares it secret.
+ */
+predicate erasedByHand(Pat p) { wipedLocal(p) and not scalarTyped(p) }
 
 /**
  * Holds if `e` reads a local wrapped in `Zeroizing`, which declares it secret.

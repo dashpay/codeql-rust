@@ -8,9 +8,11 @@
  * @description In code that must run in constant time, secret material must
  *              decide no branch, loop bound, index or division.
  * @kind problem
- * @precision high
+ * @precision medium
+ * @security-severity 5.9
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-208
  */
 
 import dashpay.rust.common.secret.rules

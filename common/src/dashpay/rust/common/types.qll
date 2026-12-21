@@ -47,7 +47,7 @@ private Struct workspaceStruct(TypeRepr tr) {
  * spared. An enum tag, a reference, a `Vec` or a `Box` may not survive being
  * zeroed.
  */
-predicate zeroInvalidRepr(TypeRepr tr) {
+private predicate zeroInvalidRepr(TypeRepr tr) {
   not scalarRepr(tr) and
   not tr instanceof ArrayTypeRepr and
   not exists(workspaceStruct(tr))
@@ -64,24 +64,17 @@ predicate plainDataStruct(Struct s) {
 }
 
 /**
- * Holds if `tr` spells an owned byte container of shape `kind`.
+ * Holds if `tr` spells an owned byte container at `path`.
  *
  * Each owns its bytes outright, so a copy handed out in one of them is erased
  * by nobody but its new holder.
  */
-predicate byteContainer(TypeRepr tr, string kind) { byteContainerAt(tr, TI::TypePath::nil(), kind) }
-
-/** Holds if `tr` spells an owned byte container of shape `kind` at `path`. */
-private predicate byteContainerAt(TypeRepr tr, TI::TypePath path, string kind) {
+private predicate byteContainerAt(TypeRepr tr, TI::TypePath path) {
   exists(TypeItem t | t = spelledItem(tr, path) |
-    t instanceof StringStruct and kind = "String"
+    t instanceof StringStruct
     or
     // Elements other than bytes erase themselves through their own types.
-    (
-      t instanceof Builtins::ArrayType and kind = "[u8; N]"
-      or
-      t instanceof Vec and kind = "Vec"
-    ) and
+    (t instanceof Builtins::ArrayType or t instanceof Vec) and
     spelledItem(tr, path.append(argPath(t, 0))) instanceof Builtins::U8
   )
 }
@@ -122,7 +115,7 @@ private TI::TypePath payloadPath(TypeRepr tr) {
  * An `Option`, a `Result`, a tuple or an array carries its payload to the
  * caller as bare as a plain return would, so the wrapper is looked through.
  */
-predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr), _) }
+predicate bareCarrier(TypeRepr tr) { byteContainerAt(tr, payloadPath(tr)) }
 
 /**
  * Holds if `tr` hands back only numbers, or an iterator that drops what it
@@ -176,7 +169,7 @@ predicate bareField(TypeRepr tr, int i) {
     ) and
     bytes = payloadPath(tr) and
     tuple.append(argPath(t, i)).isPrefixOf(bytes) and
-    byteContainerAt(tr, bytes, _)
+    byteContainerAt(tr, bytes)
   )
 }
 

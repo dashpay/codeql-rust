@@ -27,3 +27,20 @@ impl Drop for Tagged {
 pub fn elsewhere(limbs: &mut [u64; 4]) {
     unsafe { zeroize_flat_type(limbs) }; // $ Alert
 }
+
+use zeroize::zeroize_flat_type as flatten;
+
+// Erasing through a renamed import.
+pub fn renamed(limbs: &mut [u64; 4]) {
+    unsafe { flatten(limbs) }; // $ Alert
+}
+
+mod own {
+    // A workspace function that shares the name.
+    pub unsafe fn zeroize_flat_type<T>(_: &mut T) {}
+}
+
+// Calls the workspace function, not the dependency's.
+pub fn lookalike(limbs: &mut [u64; 4]) {
+    unsafe { own::zeroize_flat_type(limbs) };
+}

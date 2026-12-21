@@ -92,7 +92,7 @@ private predicate bindsItem(Pat p, Variable v) {
  * Any other type may hand a callee, or a loop, less than it holds: through a
  * `deref`, an iterator of its own, or a length.
  */
-predicate isWholeStorage(Expr place) {
+private predicate isWholeStorage(Expr place) {
   arrayTyped(place)
   or
   inferredItem(place).(Addressable).getCanonicalPath() = "alloc::boxed::Box" and
@@ -117,7 +117,7 @@ private predicate lendsWhole(Expr e, Expr place) {
  *
  * It is a call that erases, or a loop that erases every item of `place`.
  */
-predicate erasesWhole(Expr e, Expr place) {
+private predicate erasesWhole(Expr e, Expr place) {
   callsErase(e) and
   lendsWhole([e.(MethodCallExpr).getReceiver(), e.(CallExpr).getArgList().getArg(0)], place)
   or
@@ -298,6 +298,9 @@ private predicate erasesParam(Function f, int i) {
     )
   )
 }
+
+/** Holds if a step of the code erases the whole of `place`. */
+predicate placeErasedWhole(Expr place) { erasesWhole(_, place) }
 
 /** Holds if a `cfg` may leave out the step at `i` of `list`, or part of it. */
 private predicate gatedStep(StmtList list, int i) {

@@ -8,8 +8,10 @@
  * @description zeroize_flat_type is only sound erasing a plain-data struct from its own Drop.
  * @kind problem
  * @precision high
+ * @security-severity 5.0
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-758
  */
 
 import dashpay.rust.common.secret.rules

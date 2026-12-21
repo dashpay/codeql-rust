@@ -1,8 +1,0 @@
-name: testing/zeroize-secret-in-unwiped-local-rows
-extractor: rust
-tests: .
-dataExtensions:
-  - "*.model.yml"
-dependencies:
-  dashpay/codeql-rust-zeroize: "*"
-  dashpay/codeql-rust-common: "*"

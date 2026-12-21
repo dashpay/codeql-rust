@@ -8,8 +8,10 @@
  * @description A secret type must erase its storage on drop.
  * @kind problem
  * @precision high
+ * @security-severity 5.5
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-226
  */
 
 import dashpay.rust.common.secret.rules

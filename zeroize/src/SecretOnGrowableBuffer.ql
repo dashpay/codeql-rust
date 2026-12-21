@@ -7,9 +7,11 @@
  * @name Secret type on a growable buffer
  * @description A growable buffer can reallocate and strand a copy that the erase never reaches.
  * @kind problem
- * @precision high
+ * @precision medium
+ * @security-severity 5.5
  * @problem.severity error
  * @tags security
+ *       external/cwe/cwe-244
  */
 
 import dashpay.rust.common.secret.rules
