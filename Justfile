@@ -49,7 +49,7 @@ _pack-publish dir:
     codeql pack publish --threads=0 {{ dir }}
 
 # Run the query tests
-test: init _test-install test-srclines
+test: init _test-install _test-fetch test-srclines
     codeql test run --threads=0 {{ test_dirs }}
 
 # Check that the tests' `sourceLineContent` rows are as the generator writes them
@@ -70,6 +70,15 @@ _test-install:
 _test-install:
     foreach ($d in '{{ test_dirs }}' -split ' ') { codeql pack install $d; \
         if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+
+# Ready `rust-src` and the tests' crates first, so tests extracting at once do not race
+[unix]
+_test-fetch: _cache
+    python3 contrib/fetch_test_crates.py {{ cache }}/test-crates {{ test_dirs }}
+
+[windows]
+_test-fetch: _cache
+    python contrib/fetch_test_crates.py {{ cache }}/test-crates {{ test_dirs }}
 
 # Run CodeQL's own queries for QL over the packs, writing SARIF
 lint: _ql-extractor _cache && (_sarif-report ql_sarif ".")
